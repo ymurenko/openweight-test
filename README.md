@@ -1,6 +1,6 @@
 # Arrakis — Desert Walk
 
-A small first-person Three.js game set among procedural Arrakis dunes. Walk, sprint, look around, and dodge telegraphed sandworm attacks.
+A small first-person Three.js game set among procedural Arrakis dunes. Walk, sprint, look around, and dodge telegraphed sandworm attacks. The scene includes a glowing sun, animated wind-blown sand, and detailed worm models with dust bursts.
 
 ## Run
 
