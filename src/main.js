@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Sky } from 'three/addons/objects/Sky.js';
 import { attackHitsPlayer, clamp, horizontalDistance, movementDirection } from './game-logic.js';
 import {
   createDistantTerrain,
@@ -13,7 +14,7 @@ import {
   PLAY_AREA,
   seededRandom,
 } from './terrain.js';
-import { createRockTexture, createSandTexture, createSkyboxTexture } from './textures.js';
+import { createRockTexture, createSandTexture } from './textures.js';
 import { ATTACK_DURATION, ATTACK_RADIUS, SandwormVisual, WARNING_DURATION } from './worm.js';
 
 const canvas = document.querySelector('#world');
@@ -61,42 +62,18 @@ scene.add(sunLight);
 scene.add(sunLight.target);
 
 function createSkybox() {
-  scene.background = createSkyboxTexture();
-
-  const sunPosition = new THREE.Vector3(-115, 75, -220);
-  const sun = new THREE.Mesh(
-    new THREE.SphereGeometry(7, 24, 16),
-    new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false }),
-  );
-  sun.position.copy(sunPosition);
-  scene.add(sun);
-
-  // A generated radial texture gives the sun a soft halo without an image asset.
-  const glowCanvas = document.createElement('canvas');
-  glowCanvas.width = 128;
-  glowCanvas.height = 128;
-  const context = glowCanvas.getContext('2d');
-  const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gradient.addColorStop(0, 'rgba(255, 244, 204, 1)');
-  gradient.addColorStop(0.12, 'rgba(255, 205, 133, 0.85)');
-  gradient.addColorStop(0.4, 'rgba(255, 157, 86, 0.22)');
-  gradient.addColorStop(1, 'rgba(255, 130, 70, 0)');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 128, 128);
-  const glowTexture = new THREE.CanvasTexture(glowCanvas);
-  glowTexture.colorSpace = THREE.SRGBColorSpace;
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTexture,
-    color: 0xffc27d,
-    transparent: true,
-    opacity: 0.85,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    fog: false,
-  }));
-  glow.position.copy(sunPosition);
-  glow.scale.set(90, 90, 1);
-  scene.add(glow);
+  // The atmospheric shader is continuous across the box faces and contains no terrain.
+  const sky = new Sky();
+  sky.scale.setScalar(10000);
+  sky.frustumCulled = false;
+  const sunDirection = new THREE.Vector3(-115, 75, -220).normalize();
+  const uniforms = sky.material.uniforms;
+  uniforms.turbidity.value = 5;
+  uniforms.rayleigh.value = 2.2;
+  uniforms.mieCoefficient.value = 0.005;
+  uniforms.mieDirectionalG.value = 0.8;
+  uniforms.sunPosition.value.copy(sunDirection);
+  scene.add(sky);
 }
 
 function createScenery() {
