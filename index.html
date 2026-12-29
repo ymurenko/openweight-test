@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1b1512" />
+    <title>Arrakis — Desert Walk</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/node_modules/three/build/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main id="game" aria-label="Arrakis desert game">
+      <canvas id="world"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+      <div id="crosshair" aria-hidden="true"><span></span><span></span></div>
+
+      <section id="hud" class="hidden" aria-label="Game status">
+        <div class="hud-top">
+          <div class="brand">ARRAKIS <span>// DESERT WALK</span></div>
+          <div class="survival"><span id="attack-count">0</span> ATTACKS SURVIVED</div>
+        </div>
+        <div class="hud-bottom">
+          <div class="health-block">
+            <div class="label-row"><span>VITALS</span><span id="health-value">100</span></div>
+            <div class="meter"><div id="health-fill"></div></div>
+          </div>
+          <div class="ability-block">
+            <div class="key">SPACE</div>
+            <div><strong id="dodge-label">DODGE READY</strong><small>Move out of the marked sand</small></div>
+          </div>
+        </div>
+        <div id="threat" role="status" aria-live="polite"></div>
+        <div id="message" role="status" aria-live="polite"></div>
+      </section>
+
+      <section id="start-screen" class="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">A FIRST-PERSON DESERT EXPERIENCE</p>
+          <h1>ARRAKIS</h1>
+          <p class="subtitle">The sand remembers every step.</p>
+          <div class="rule"></div>
+          <p class="intro">Walk the dunes. Watch the ground.<br />When a worm surfaces, get clear.</p>
+          <button id="start-button" type="button">ENTER THE DESERT <span>→</span></button>
+          <div class="controls">
+            <div><kbd>W A S D</kbd><span>Walk</span></div>
+            <div><kbd>MOUSE</kbd><span>Look</span></div>
+            <div><kbd>SHIFT</kbd><span>Sprint</span></div>
+            <div><kbd>SPACE</kbd><span>Dodge</span></div>
+          </div>
+          <p class="fine-print">Click to capture the mouse · Esc to release it</p>
+        </div>
+      </section>
+
+      <section id="pause-screen" class="overlay hidden">
+        <div class="overlay-card compact">
+          <p class="eyebrow">THE DESERT WAITS</p>
+          <h2>PAUSED</h2>
+          <p class="intro">Click below to return to the dunes.</p>
+          <button id="resume-button" type="button">CONTINUE <span>→</span></button>
+          <p class="fine-print">Esc releases the mouse at any time</p>
+        </div>
+      </section>
+
+      <div id="loading" class="loading">SHAPING THE DUNES…</div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

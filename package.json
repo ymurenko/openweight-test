@@ -1,0 +1,14 @@
+{
+  "name": "arrakis-desert-walk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A small first-person desert survival game built with Three.js.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  }
+}
