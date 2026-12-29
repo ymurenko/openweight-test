@@ -81,15 +81,16 @@ export class SandwormVisual {
       side: THREE.DoubleSide,
     });
 
-    // Keep the wide body, but use a short, single pop-up movement.
+    // Keep every visible body section as wide as the warning ring.
     for (let index = 0; index < 10; index += 1) {
-      const radius = 5.2 - index * 0.17;
+      const radius = ATTACK_RADIUS;
       const segmentHeight = 2.8;
       const segmentY = 1.4 + index * 2.7;
       const segment = new THREE.Mesh(
         new THREE.CylinderGeometry(radius * 0.86, radius, segmentHeight, 16),
         index % 2 ? ridgeMaterial : bodyMaterial,
       );
+      segment.name = `body-segment-${index}`;
       segment.position.y = segmentY;
       this.group.add(segment);
 
@@ -108,32 +109,33 @@ export class SandwormVisual {
       }
     }
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(4.2, 20, 14), bodyMaterial);
-    head.scale.set(1.1, 0.65, 1.1);
-    head.position.y = 28;
-    this.group.add(head);
+    const mouthRim = new THREE.Mesh(new THREE.TorusGeometry(4.35, 0.42, 10, 40), ridgeMaterial);
+    mouthRim.name = 'mouth-rim';
+    mouthRim.rotation.x = Math.PI / 2;
+    mouthRim.position.y = 27.25;
+    this.group.add(mouthRim);
 
-    const jaw = new THREE.Mesh(new THREE.TorusGeometry(3.8, 0.75, 10, 32), ridgeMaterial);
-    jaw.rotation.x = Math.PI / 2;
-    jaw.position.y = 28.65;
-    this.group.add(jaw);
-
-    const mouth = new THREE.Mesh(new THREE.CircleGeometry(3.15, 32), mouthMaterial);
+    const mouth = new THREE.Mesh(new THREE.CircleGeometry(4, 40), mouthMaterial);
+    mouth.name = 'mouth';
     mouth.rotation.x = -Math.PI / 2;
-    mouth.position.y = 28.75;
+    mouth.position.y = 27.32;
     this.group.add(mouth);
 
-    for (let index = 0; index < 16; index += 1) {
-      const angle = (index / 16) * Math.PI * 2;
-      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.25, 6), ridgeMaterial);
-      tooth.position.set(Math.cos(angle) * 3.65, 28.9, Math.sin(angle) * 3.65);
-      tooth.rotation.z = Math.cos(angle) * 0.45;
-      tooth.rotation.x = Math.sin(angle) * 0.45;
+    const toothMaterial = makeMaterial(0xc49a78);
+    const toothDirection = new THREE.Vector3();
+    const coneAxis = new THREE.Vector3(0, 1, 0);
+    for (let index = 0; index < 28; index += 1) {
+      const angle = (index / 28) * Math.PI * 2;
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.34, 2.4, 6), toothMaterial);
+      tooth.name = `mouth-tooth-${index}`;
+      tooth.position.set(Math.cos(angle) * 3.55, 27.55, Math.sin(angle) * 3.55);
+      toothDirection.set(-Math.cos(angle), 0.18, -Math.sin(angle)).normalize();
+      tooth.quaternion.setFromUnitVectors(coneAxis, toothDirection);
       this.group.add(tooth);
     }
 
     this.mouthLight = new THREE.PointLight(0xff7b42, 0, 32);
-    this.mouthLight.position.y = 29;
+    this.mouthLight.position.y = 27.8;
     this.group.add(this.mouthLight);
     this.group.traverse((object) => {
       if (object.isMesh) object.castShadow = true;

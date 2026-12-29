@@ -21,7 +21,7 @@ Open the local address printed by the server. The server uses Node's built-in HT
 - **Space** — dodge in the current movement direction, or forward if standing still
 - **Esc** — release the pointer and pause
 
-A sandworm marks its strike area with a pulsing ring and a directional distance readout. Move outside the ring or dodge as the worm makes its short pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter.
+A sandworm marks its strike area with a pulsing ring and a directional distance readout. Its body matches the warning ring's width and ends in a narrow mouth with inward-pointing teeth. Move outside the ring or dodge as the worm makes its short pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter.
 
 ## Project layout
 
