@@ -6,7 +6,7 @@ import { ATTACK_DURATION, SandwormVisual, WARNING_DURATION } from '../src/worm.j
 test('sandworm visuals animate and clean up their scene objects', () => {
   const scene = new THREE.Scene();
   const worm = new SandwormVisual(scene, new THREE.Vector3(0, 0, 0));
-  assert.equal(scene.children.length, 3);
+  assert.equal(scene.children.length, 5);
 
   worm.update(0);
   assert.equal(worm.warning.visible, true);

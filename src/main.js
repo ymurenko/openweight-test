@@ -1,6 +1,19 @@
 import * as THREE from 'three';
-import { attackHitsPlayer, clamp, movementDirection } from './game-logic.js';
-import { createTerrain, heightAt, PLAY_AREA, seededRandom } from './terrain.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { attackHitsPlayer, clamp, horizontalDistance, movementDirection } from './game-logic.js';
+import {
+  createDistantTerrain,
+  createRockGeometry,
+  createTerrain,
+  heightAt,
+  PLAY_AREA,
+  seededRandom,
+} from './terrain.js';
+import { createRockTexture, createSandTexture, createSkyboxTexture } from './textures.js';
 import { ATTACK_DURATION, ATTACK_RADIUS, SandwormVisual, WARNING_DURATION } from './worm.js';
 
 const canvas = document.querySelector('#world');
@@ -16,6 +29,7 @@ const dodgeLabel = document.querySelector('#dodge-label');
 const threatLabel = document.querySelector('#threat');
 const messageLabel = document.querySelector('#message');
 const loadingLabel = document.querySelector('#loading');
+const damageFlash = document.querySelector('#damage-flash');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -28,8 +42,8 @@ renderer.toneMappingExposure = 1.2;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xd18a5c);
-scene.fog = new THREE.Fog(0xd18a5c, 48, 185);
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 500);
+scene.fog = new THREE.Fog(0xd18a5c, 100, 650);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 2000);
 camera.rotation.order = 'YXZ';
 
 scene.add(new THREE.HemisphereLight(0xffd2a1, 0x4b2c2a, 1.9));
@@ -46,24 +60,8 @@ sunLight.shadow.camera.far = 180;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
-function createSky() {
-  const geometry = new THREE.SphereGeometry(350, 32, 16);
-  const positions = geometry.attributes.position;
-  const colors = [];
-  const horizon = new THREE.Color(0xf0a36c);
-  const zenith = new THREE.Color(0x454b68);
-  for (let index = 0; index < positions.count; index += 1) {
-    const amount = THREE.MathUtils.clamp((positions.getY(index) / 350 + 0.15) / 0.9, 0, 1);
-    const color = horizon.clone().lerp(zenith, amount);
-    colors.push(color.r, color.g, color.b);
-  }
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  const sky = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    side: THREE.BackSide,
-    fog: false,
-  }));
-  scene.add(sky);
+function createSkybox() {
+  scene.background = createSkyboxTexture();
 
   const sunPosition = new THREE.Vector3(-115, 75, -220);
   const sun = new THREE.Mesh(
@@ -103,30 +101,42 @@ function createSky() {
 
 function createScenery() {
   const random = seededRandom(1184);
-  const rockGeometry = new THREE.DodecahedronGeometry(1, 0);
-  const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x6e4534, roughness: 1 });
-  const rocks = new THREE.InstancedMesh(rockGeometry, rockMaterial, 85);
+  const rockTextures = createRockTexture();
+  const rockGeometry = createRockGeometry();
+  const rockMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: rockTextures.map,
+    bumpMap: rockTextures.bumpMap,
+    bumpScale: 0.24,
+    roughness: 0.94,
+    metalness: 0,
+  });
+  const rocks = new THREE.InstancedMesh(rockGeometry, rockMaterial, 180);
   const dummy = new THREE.Object3D();
-  for (let index = 0; index < 85; index += 1) {
-    const x = (random() - 0.5) * 200;
-    const z = (random() - 0.5) * 200;
-    const scale = 0.35 + random() * 1.7;
+  const rockColor = new THREE.Color();
+  for (let index = 0; index < 180; index += 1) {
+    const x = (random() - 0.5) * 460;
+    const z = (random() - 0.5) * 460;
+    const scale = 0.45 + random() * 2.8;
     dummy.position.set(x, heightAt(x, z) + scale * 0.35, z);
     dummy.scale.set(scale, scale * (0.55 + random() * 0.7), scale);
     dummy.rotation.set(random() * 2, random() * Math.PI, random() * 2);
     dummy.updateMatrix();
     rocks.setMatrixAt(index, dummy.matrix);
+    rockColor.setHSL(0.07 + random() * 0.025, 0.18 + random() * 0.18, 0.38 + random() * 0.22);
+    rocks.setColorAt(index, rockColor);
   }
+  rocks.instanceColor.needsUpdate = true;
   rocks.castShadow = true;
   rocks.receiveShadow = true;
   scene.add(rocks);
 
   const shrubGeometry = new THREE.ConeGeometry(0.35, 1.8, 5);
   const shrubMaterial = new THREE.MeshStandardMaterial({ color: 0x574333, roughness: 1 });
-  const shrubs = new THREE.InstancedMesh(shrubGeometry, shrubMaterial, 45);
-  for (let index = 0; index < 45; index += 1) {
-    const x = (random() - 0.5) * 195;
-    const z = (random() - 0.5) * 195;
+  const shrubs = new THREE.InstancedMesh(shrubGeometry, shrubMaterial, 100);
+  for (let index = 0; index < 100; index += 1) {
+    const x = (random() - 0.5) * 450;
+    const z = (random() - 0.5) * 450;
     dummy.position.set(x, heightAt(x, z) + 0.7, z);
     dummy.scale.set(0.7 + random(), 0.6 + random() * 1.4, 0.7 + random());
     dummy.rotation.set(0, random() * Math.PI, (random() - 0.5) * 0.3);
@@ -136,9 +146,59 @@ function createScenery() {
   scene.add(shrubs);
 }
 
-createSky();
-scene.add(createTerrain());
+createSkybox();
+scene.add(createDistantTerrain());
+scene.add(createTerrain(createSandTexture()));
 createScenery();
+
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(renderer.getPixelRatio());
+composer.setSize(window.innerWidth, window.innerHeight);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.32,
+  0.55,
+  0.86,
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+const cinematicPass = new ShaderPass({
+  uniforms: {
+    tDiffuse: { value: null },
+    time: { value: 0 },
+    vignetteStrength: { value: 0.32 },
+    saturation: { value: 1.08 },
+    contrast: { value: 1.04 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float time;
+    uniform float vignetteStrength;
+    uniform float saturation;
+    uniform float contrast;
+    varying vec2 vUv;
+    void main() {
+      vec4 texel = texture2D(tDiffuse, vUv);
+      float luma = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
+      vec3 graded = mix(vec3(luma), texel.rgb, saturation);
+      graded = (graded - 0.5) * contrast + 0.5;
+      float distanceFromCenter = distance(vUv, vec2(0.5));
+      float vignette = 1.0 - smoothstep(0.25, 0.72, distanceFromCenter) * vignetteStrength;
+      float grain = fract(sin(dot(vUv + vec2(time * 0.001), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      graded += grain * 0.012;
+      gl_FragColor = vec4(max(graded, vec3(0.0)) * vignette, texel.a);
+    }
+  `,
+});
+composer.addPass(cinematicPass);
 
 const sandCount = 650;
 const sandPositions = new Float32Array(sandCount * 3);
@@ -208,6 +268,8 @@ let survivedAttacks = 0;
 let messageTimer = 0;
 let walkTime = 0;
 let ambientTime = 0;
+let damageFlashTimer = 0;
+let cameraShake = 0;
 
 function updateHud() {
   healthValue.textContent = Math.ceil(player.health);
@@ -239,8 +301,12 @@ function resetGame() {
   attackTimer = 6;
   survivedAttacks = 0;
   messageTimer = 0;
+  damageFlashTimer = 0;
+  cameraShake = 0;
+  damageFlash.style.opacity = '0';
   keys.clear();
   threatLabel.textContent = '';
+  threatLabel.classList.remove('active');
   messageLabel.textContent = '';
   startScreen.querySelector('.eyebrow').textContent = 'A FIRST-PERSON DESERT EXPERIENCE';
   startScreen.querySelector('.intro').innerHTML = 'Walk the dunes. Watch the ground.<br />When a worm surfaces, get clear.';
@@ -298,9 +364,22 @@ function spawnAttack() {
 function damagePlayer(amount) {
   if (player.invulnerable > 0) return;
   player.health = Math.max(0, player.health - amount);
+  damageFlashTimer = 0.5;
+  cameraShake = Math.max(cameraShake, 0.35);
   updateHud();
   if (player.health === 0) endGame();
   else showMessage('CAUGHT IN THE SAND — KEEP MOVING', 2.5);
+}
+
+function threatDirection(attack) {
+  const dx = attack.target.x - player.position.x;
+  const dz = attack.target.z - player.position.z;
+  const forward = dx * -Math.sin(yaw) + dz * -Math.cos(yaw);
+  const right = dx * Math.cos(yaw) + dz * -Math.sin(yaw);
+  const direction = Math.abs(right) > Math.abs(forward)
+    ? (right > 0 ? 'RIGHT' : 'LEFT')
+    : (forward > 0 ? 'AHEAD' : 'BEHIND');
+  return `${direction} · ${Math.round(horizontalDistance(player.position, attack.target))}m`;
 }
 
 function updateAttacks(dt) {
@@ -316,6 +395,8 @@ function updateAttacks(dt) {
     attack.visual.update(attack.age);
     if (!attack.struck && attack.age >= WARNING_DURATION) {
       attack.struck = true;
+      const distance = horizontalDistance(player.position, attack.target);
+      cameraShake = Math.max(cameraShake, distance < 20 ? 0.28 : 0.08);
       if (attackHitsPlayer(player.position, attack.target, ATTACK_RADIUS, player.invulnerable > 0)) {
         damagePlayer(34);
       } else {
@@ -330,8 +411,11 @@ function updateAttacks(dt) {
     }
   }
 
-  const warning = attacks.some((attack) => !attack.struck);
-  threatLabel.textContent = warning ? 'SANDWORM SURFACING — MOVE!' : '';
+  const warningAttack = attacks.find((attack) => !attack.struck);
+  threatLabel.textContent = warningAttack
+    ? `SANDWORM SURFACING — ${threatDirection(warningAttack)}`
+    : '';
+  threatLabel.classList.toggle('active', Boolean(warningAttack));
 }
 
 function updatePlayer(dt) {
@@ -357,6 +441,15 @@ function updatePlayer(dt) {
   camera.position.set(player.position.x, player.position.y + 1.7 + bob, player.position.z);
   camera.rotation.x = pitch;
   camera.rotation.y = yaw;
+  if (cameraShake > 0) {
+    camera.position.x += Math.sin(ambientTime * 73) * cameraShake * 0.18;
+    camera.position.y += Math.cos(ambientTime * 91) * cameraShake * 0.12;
+    camera.position.z += Math.sin(ambientTime * 67) * cameraShake * 0.18;
+    camera.rotation.z = Math.sin(ambientTime * 60) * cameraShake * 0.015;
+    cameraShake = Math.max(0, cameraShake - dt);
+  } else {
+    camera.rotation.z = 0;
+  }
   updateHud();
 }
 
@@ -403,6 +496,13 @@ function updateAmbient(dt) {
   sunLight.target.position.set(player.position.x, player.position.y, player.position.z);
   sunLight.target.updateMatrixWorld();
 
+  if (damageFlashTimer > 0) {
+    damageFlashTimer = Math.max(0, damageFlashTimer - dt);
+    damageFlash.style.opacity = String((damageFlashTimer / 0.5) * 0.65);
+  } else {
+    damageFlash.style.opacity = '0';
+  }
+
   if (messageTimer > 0) {
     messageTimer -= dt;
     if (messageTimer <= 0) messageLabel.textContent = '';
@@ -437,6 +537,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 resetGame();
@@ -452,6 +553,7 @@ function animate() {
     updateAttacks(dt);
   }
   updateAmbient(dt);
-  renderer.render(scene, camera);
+  cinematicPass.uniforms.time.value = ambientTime;
+  composer.render();
 }
 animate();

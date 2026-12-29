@@ -9,7 +9,8 @@
     <script type="importmap">
       {
         "imports": {
-          "three": "/node_modules/three/build/three.module.js"
+          "three": "/node_modules/three/build/three.module.js",
+          "three/addons/": "/node_modules/three/examples/jsm/"
         }
       }
     </script>
@@ -18,6 +19,7 @@
     <main id="game" aria-label="Arrakis desert game">
       <canvas id="world"></canvas>
       <div class="vignette" aria-hidden="true"></div>
+      <div id="damage-flash" aria-hidden="true"></div>
       <div id="crosshair" aria-hidden="true"><span></span><span></span></div>
 
       <section id="hud" class="hidden" aria-label="Game status">

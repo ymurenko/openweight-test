@@ -23,6 +23,22 @@ body { background: #1b1512; }
   cursor: crosshair;
 }
 
+#damage-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at center, transparent 25%, rgba(190, 45, 20, .75) 100%);
+  mix-blend-mode: screen;
+}
+
+#threat.active { animation: threat-pulse .65s infinite alternate; }
+
+@keyframes threat-pulse {
+  from { opacity: .65; }
+  to { opacity: 1; text-shadow: 0 0 18px rgba(255, 126, 60, .8); }
+}
+
 .hidden { display: none !important; }
 
 .vignette {
