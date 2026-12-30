@@ -9,6 +9,19 @@ import {
   updatePlayerMotion,
 } from '../src/game-logic.js';
 
+function makeTriangleRock() {
+  return {
+    minX: 1,
+    maxX: 3,
+    minY: 1,
+    maxY: 1,
+    minZ: -1,
+    maxZ: 1,
+    // A single horizontal triangle inside a much larger rectangular bounds.
+    triangles: [1, 1, -1, 3, 1, -1, 1, 1, 1],
+  };
+}
+
 test('movement is relative to the view direction', () => {
   assert.deepEqual(movementDirection(new Set(['KeyW']), 0), { x: 0, z: -1 });
   assert.deepEqual(movementDirection(new Set(['KeyD']), 0), { x: 1, z: 0 });
@@ -94,6 +107,44 @@ test('rock collision blocks horizontal movement', () => {
   });
   assert.ok(player.position.x < rock.minX);
   assert.equal(player.position.y, 0);
+});
+
+test('rock side collision ignores empty corners of rectangular bounds', () => {
+  const player = { position: { x: 2.8, y: 0, z: 0.8 }, verticalVelocity: 0, grounded: true };
+  updatePlayerMotion(player, {
+    dt: 0.1,
+    direction: { x: 0, z: 0 },
+    speed: 0,
+    colliders: [makeTriangleRock()],
+    heightAt: () => 0,
+  });
+  assert.equal(player.position.x, 2.8);
+  assert.equal(player.position.z, 0.8);
+});
+
+test('rock landing follows triangles instead of rectangular bounds', () => {
+  const rock = makeTriangleRock();
+  const landingPlayer = { position: { x: 1.2, y: 2, z: -0.2 }, verticalVelocity: -10, grounded: false };
+  updatePlayerMotion(landingPlayer, {
+    dt: 0.1,
+    direction: { x: 0, z: 0 },
+    speed: 0,
+    colliders: [rock],
+    heightAt: () => 0,
+  });
+  assert.equal(landingPlayer.position.y, 1);
+  assert.equal(landingPlayer.grounded, true);
+
+  const emptyCornerPlayer = { position: { x: 2.8, y: 1.1, z: 0.8 }, verticalVelocity: -1, grounded: false };
+  updatePlayerMotion(emptyCornerPlayer, {
+    dt: 0.1,
+    direction: { x: 0, z: 0 },
+    speed: 0,
+    colliders: [rock],
+    heightAt: () => 0,
+  });
+  assert.ok(emptyCornerPlayer.position.y < 1);
+  assert.equal(emptyCornerPlayer.grounded, false);
 });
 
 test('jump can land on a rock but cannot be repeated in midair', () => {

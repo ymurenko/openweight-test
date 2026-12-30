@@ -21,7 +21,13 @@ import {
   seededRandom,
 } from './terrain.js';
 import { createSandTexture } from './textures.js';
-import { ATTACK_DURATION, ATTACK_RADIUS, SandwormVisual, WARNING_DURATION } from './worm.js';
+import {
+  ATTACK_DURATION,
+  ATTACK_RADIUS,
+  loadSandwormModel,
+  SandwormVisual,
+  WARNING_DURATION,
+} from './worm.js';
 
 const canvas = document.querySelector('#world');
 const startScreen = document.querySelector('#start-screen');
@@ -37,6 +43,14 @@ const threatLabel = document.querySelector('#threat');
 const messageLabel = document.querySelector('#message');
 const loadingLabel = document.querySelector('#loading');
 const damageFlash = document.querySelector('#damage-flash');
+
+let sandwormModel;
+try {
+  sandwormModel = await loadSandwormModel();
+} catch (error) {
+  loadingLabel.textContent = 'SANDWORM MODEL FAILED TO LOAD';
+  throw error;
+}
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -56,8 +70,8 @@ document.body.appendChild(stats.dom);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xd18a5c);
-scene.fog = new THREE.Fog(0xd18a5c, 140, 1400);
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 2000);
+scene.fog = new THREE.Fog(0xd18a5c, 180, 1800);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 2500);
 camera.rotation.order = 'YXZ';
 
 scene.add(new THREE.HemisphereLight(0xffd2a1, 0x4b2c2a, 1.9));
@@ -245,7 +259,7 @@ function tryJump() {
 
 function spawnAttack() {
   const target = player.position.clone();
-  const visual = new SandwormVisual(scene, target);
+  const visual = new SandwormVisual(scene, target, sandwormModel);
   attacks.push({ target, visual, age: 0, struck: false });
   threatLabel.textContent = 'SANDWORM SURFACING — MOVE!';
 }

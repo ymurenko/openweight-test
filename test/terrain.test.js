@@ -6,12 +6,20 @@ import {
   createDistantTerrain,
   createRockGeometry,
   createTerrain,
+  distantDuneHeightAt,
   heightAt,
   PLAY_AREA,
   seededRandom,
   windDuneProfile,
   WORLD_SIZE,
 } from '../src/terrain.js';
+
+test('M3 expands each playable dimension threefold and moves the distant ring outward', () => {
+  assert.equal(WORLD_SIZE, 1560);
+  assert.equal(PLAY_AREA, 660);
+  assert.equal(WORLD_SIZE / 2, 780);
+  assert.ok(WORLD_SIZE / 2 > PLAY_AREA);
+});
 
 test('terrain height is deterministic and finite', () => {
   for (const [x, z] of [[0, 0], [18, -42], [100, 100], [-73, 21]]) {
@@ -83,6 +91,16 @@ test('distant terrain aligns with playable terrain along shared edges', () => {
     terrain.material.dispose();
     distantTerrain.geometry.dispose();
     distantTerrain.material.dispose();
+  }
+});
+
+test('distant dunes are low, broad, and confined to the surrounding terrain', () => {
+  assert.ok(distantDuneHeightAt(1180, -120) > 20);
+  assert.ok(distantDuneHeightAt(1180, -120) < 60);
+  assert.equal(distantDuneHeightAt(1480, -120), 0);
+  assert.equal(distantDuneHeightAt(0, 0), 0);
+  for (const [x, z] of [[1180, -120], [-1180, 160], [180, 1200], [1100, 1050]]) {
+    assert.ok(Number.isFinite(distantDuneHeightAt(x, z)));
   }
 });
 

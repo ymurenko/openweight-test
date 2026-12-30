@@ -1,15 +1,43 @@
 import * as THREE from 'three';
 import { createNoise2D } from 'simplex-noise';
 
-export const WORLD_SIZE = 520;
-export const PLAY_AREA = 220;
-const TERRAIN_SEGMENTS = 240;
+export const WORLD_SIZE = 1560;
+export const PLAY_AREA = 660;
+// Preserve the original near-field vertex spacing after the threefold expansion.
+const TERRAIN_SEGMENTS = 720;
 const TERRAIN_STEP = WORLD_SIZE / TERRAIN_SEGMENTS;
 
 let terrainHeightGrid = null;
 
 const duneNoise = createNoise2D(seededRandom(1184));
 const detailNoise = createNoise2D(seededRandom(991));
+
+// Broad, low ridges give the non-mountain horizon a different silhouette.
+// Length and width are half-extents; angle rotates the ridge in the XZ plane.
+const DISTANT_DUNES = [
+  { x: 1180, z: -120, length: 520, width: 240, height: 38, angle: Math.PI / 2 },
+  { x: -1180, z: 160, length: 560, width: 260, height: 34, angle: Math.PI / 2 },
+  { x: 180, z: 1200, length: 620, width: 250, height: 44, angle: 0 },
+  { x: 1100, z: 1050, length: 430, width: 210, height: 30, angle: Math.PI / 4 },
+  { x: -1000, z: 1000, length: 480, width: 230, height: 36, angle: -Math.PI / 4 },
+];
+
+export function distantDuneHeightAt(x, z) {
+  let height = 0;
+  for (const dune of DISTANT_DUNES) {
+    const cosine = Math.cos(dune.angle);
+    const sine = Math.sin(dune.angle);
+    const dx = x - dune.x;
+    const dz = z - dune.z;
+    const along = (dx * cosine + dz * sine) / dune.length;
+    const across = (-dx * sine + dz * cosine) / dune.width;
+    if (Math.abs(along) >= 1 || Math.abs(across) >= 1) continue;
+    const envelope = (1 - across * across) ** 2;
+    const profile = windDuneProfile((along + 1) / 2);
+    height = Math.max(height, dune.height * profile * envelope);
+  }
+  return height;
+}
 
 function hash(x, y) {
   const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -154,9 +182,10 @@ export function createTerrain(textures = {}) {
 export function createDistantTerrain() {
   // Keep the detailed playable mesh as the only surface inside its square.
   // A regular plane would overlap it and poke through valleys between vertices.
-  const outerHalf = 900;
+  // Keep a broad surrounding ring beyond the expanded detailed terrain.
+  const outerHalf = 1800;
   const innerHalf = WORLD_SIZE / 2;
-  const segmentCount = 100;
+  const segmentCount = 160;
   const step = (outerHalf * 2) / segmentCount;
   const coordinates = [];
   for (let index = 0; index <= segmentCount; index += 1) {
@@ -184,7 +213,7 @@ export function createDistantTerrain() {
       const farPhase = (x * 0.8 + z * 0.6) * 0.009
         + duneNoise(x * 0.004, z * 0.004) * 2.5;
       const farDunes = windDuneProfile(farPhase) * 22;
-      const farHeight = farDunes + Math.sin(x * 0.008) * 5
+      const farHeight = farDunes + distantDuneHeightAt(x, z) + Math.sin(x * 0.008) * 5
         + Math.cos(z * 0.01) * 6 + duneNoise(x * 0.006, z * 0.006) * 5 + 4;
       const height = THREE.MathUtils.lerp(heightAt(x, z), farHeight, blend);
       positions.push(x, height, z);

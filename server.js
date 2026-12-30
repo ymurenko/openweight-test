@@ -12,7 +12,12 @@ const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.gltf': 'model/gltf+json; charset=utf-8',
+  '.glb': 'model/gltf-binary',
+  '.bin': 'application/octet-stream',
+  '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
 };
 
 const publicPackageFiles = new Set([
@@ -25,6 +30,7 @@ const publicPackageFiles = new Set([
 function isPublicPath(pathname) {
   if (pathname === '/' || pathname === '/index.html' || pathname === '/styles.css') return true;
   if (pathname.startsWith('/src/')) return true;
+  if (pathname.startsWith('/assets/')) return true;
   if (pathname.startsWith('/node_modules/three/')) return true;
   return publicPackageFiles.has(pathname);
 }

@@ -25,7 +25,7 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M2 — Composed environment and rock traversal
 
-**Status: Revision implemented — awaiting M2 browser test**
+**Status: Completed — browser review approved**
 
 - Cluster rocks and outcrops instead of scattering them uniformly.
 - Use three angular rock types: boulders, flattened slabs, and tapered shards, plus buried rocks, arroyos, and natural rock landmarks.
@@ -35,12 +35,11 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M3 — Dune-inspired environmental storytelling
 
-**Status: Blocked — waiting for M2 browser test**
+**Status: Sub-task 1 reviewed; collision and distant-scenery follow-ups implemented — awaiting browser review; sub-tasks 2–3 not started**
 
-- Add original Fremen stillsuit/water-container details and a sparse camp.
-- Add a ruined harvester or worm-rider marker as a landmark.
-- Consider distant worm migration and a rare spice-blow event.
-- Use original procedural interpretations rather than copied film assets.
+1. [x] Increase each playable dimension by 3x (520→1560 units; play bounds ±220→±660), with the distant terrain starting at ±780.
+2. Add a crashed spice harvester as a landmark. Use the gltf inside assets/dune__spice_harvester.zip
+3. Add an ornithopter that can be flown around. Use the gltf inside assets/atreides_ornithopter_from_dune.zip. This gltf includes an animation with several steps: take off, flight, and landing. The player should be able to walk up to the ornithopter and enter it by pressing E, which will move the camera to third person and begin the take off animation. Once it is in the air, the in-flight part of the animation should play. Getting close to the ground should trigger the landing animation. The handling of the ornithopter should be similar to a helicopter, but with easy handling and fly-by-wire characteristics that make it easy to handle.
 
 ### M4 — Ground-level sand movement and impact detailing
 
@@ -121,5 +120,39 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review; no browser is installed in this environment.
 
-- No external textures, HDRIs, or models were required for M1 or M2.
-- Any external asset added later requires a separate license and safety review.
+### Sandworm glTF replacement — 2026-12-30
+
+- Replaced the procedural body and mouth with the supplied Dune Sandworm glTF, its local geometry buffer, and its four textures.
+- Rotated the model upright, centered it, scaled it to the attack radius, and kept its long body below the visible pop-up. The source has no animation clips.
+- Preserved warning rings, attack timing, hit detection, debris hooks, dust, and scene cleanup. Each attack owns cloned mesh resources and reuses the loaded template safely.
+- **[tested]** Offline archive triage found no executable files or agent configuration; glTF buffer/accessor bounds and PNG chunk checks passed. The model is licensed CC-BY-4.0 by solodovnykov; attribution and the original license notice are included.
+- **[tested]** `npm test`: 29 passed, 0 failed, including glTF normalization, skinned-clone behavior, attack timing, and cleanup.
+- **[tested]** The real glTF was parsed with textures disabled for the Node inspection; normalized bounds and a five-mesh skinned clone update/dispose check passed.
+- **[tested]** Syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review; no browser is installed in this environment. M3 has not been started.
+
+### Asset server follow-up — 2026-12-30
+
+- Broadened the static route to `/assets/` and added explicit `.gltf`, `.glb`, and `.bin` MIME types.
+- **[tested]** Restarted the repo-local server; the sandworm glTF, geometry buffer, PNG, and a temporary GLB check all returned HTTP 200 with the expected content types.
+
+### M3 sub-task 1 — expanded playable world — 2026-12-30
+
+- Increased each detailed-terrain dimension from 520 to 1560 units and each movement bound from ±220 to ±660, preserving the original terrain vertex spacing with 720 segments.
+- Moved the distant-terrain cutout to ±780 and extended its outer ring to ±1800.
+- Moved the northern mountain range beyond the expanded detailed terrain and extended the camera far plane and fog distance to keep it visible.
+- **[tested]** Targeted terrain and mountain tests: 12 passed, 0 failed, including shared-edge alignment and spawn-view mountain visibility.
+- **[tested]** Full `npm test`: 30 passed, 0 failed; syntax checks and `git diff --check` passed. The game, terrain module, and sandworm asset returned HTTP 200.
+- **[not tested]** Browser/WebGL visual review; the expanded world and relocated mountain range still need browser approval. M3 sub-tasks 2–3 have not been started.
+
+### Rock collision and distant dunes — 2026-12-30
+
+- Replaced world-axis-aligned rock collision and landing boxes with transformed triangle colliders. Side collision now follows the visible rock surfaces, and landing samples the actual triangles instead of a rectangular maximum height.
+- Retained compatibility with plain box colliders used by the original movement tests.
+- Added five broad, low, smooth dune ridges to the surrounding height field, with increased distant-terrain resolution. The approved mountain range is unchanged.
+- **[tested]** Full `npm test`: 33 passed, 0 failed, including empty-AABB collision, triangle landing, dune, mountain, and terrain-seam regressions.
+- **[tested]** Real environment inspection found 172 rocks and 7,756 finite triangles; 600 movement updates completed successfully.
+- **[not tested]** Browser/WebGL review of collision feel and the new distant-dune silhouettes. M3 sub-tasks 2–3 have not been started.
+
+- M1 and M2 originally required no external textures, HDRIs, or models. The sandworm glTF is a separately reviewed external asset with its license and attribution included.
+- Any future external asset requires a separate license and safety review.

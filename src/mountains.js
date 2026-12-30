@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { createNoise2D } from 'simplex-noise';
-import { seededRandom } from './terrain.js';
+import { seededRandom, WORLD_SIZE } from './terrain.js';
 
-// The player starts facing -Z, so the range is placed to the north.
+// The player starts facing -Z, so the range is placed beyond the detailed terrain.
+const MOUNTAIN_FRONT_OFFSET = 295;
+const MOUNTAIN_FRONT_Z = -(WORLD_SIZE / 2) - MOUNTAIN_FRONT_OFFSET;
+const MOUNTAIN_DEPTH = 360;
 export const MOUNTAIN_RANGE = Object.freeze({
   width: 1800,
-  depth: 360,
-  centerZ: -735,
-  frontZ: -555,
-  backZ: -915,
+  depth: MOUNTAIN_DEPTH,
+  centerZ: MOUNTAIN_FRONT_Z - MOUNTAIN_DEPTH / 2,
+  frontZ: MOUNTAIN_FRONT_Z,
+  backZ: MOUNTAIN_FRONT_Z - MOUNTAIN_DEPTH,
 });
 
 const rangeNoise = createNoise2D(seededRandom(6203));

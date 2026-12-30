@@ -46,34 +46,190 @@ function overlapsRockVertical(position, rock) {
     && position.y < rock.maxY - ROCK_TOP_TOLERANCE;
 }
 
+// Return the highest actual triangle surface below a vertical line. The
+// bounds are only a broad phase; they do not define the landing surface.
+function rockSurfaceAt(rock, x, z, margin = 0) {
+  if (x < rock.minX - margin || x > rock.maxX + margin
+    || z < rock.minZ - margin || z > rock.maxZ + margin) return -Infinity;
+  // Plain boxes remain supported for callers using the original test API.
+  if (!rock.triangles) return rock.maxY;
+
+  let surface = -Infinity;
+  const triangles = rock.triangles;
+  for (let offset = 0; offset < triangles.length; offset += 9) {
+    const ax = triangles[offset];
+    const ay = triangles[offset + 1];
+    const az = triangles[offset + 2];
+    const bx = triangles[offset + 3];
+    const by = triangles[offset + 4];
+    const bz = triangles[offset + 5];
+    const cx = triangles[offset + 6];
+    const cy = triangles[offset + 7];
+    const cz = triangles[offset + 8];
+    const denominator = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(denominator) < 1e-8) continue;
+    const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / denominator;
+    const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / denominator;
+    const w = 1 - u - v;
+    if (u < -1e-7 || v < -1e-7 || w < -1e-7) continue;
+    surface = Math.max(surface, u * ay + v * by + w * cy);
+  }
+  return surface;
+}
+
+function closestEdge2D(px, pz, ax, az, bx, bz, result) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lengthSquared = dx * dx + dz * dz;
+  const t = lengthSquared < 1e-12 ? 0 : clamp(((px - ax) * dx + (pz - az) * dz) / lengthSquared, 0, 1);
+  result.x = ax + dx * t;
+  result.z = az + dz * t;
+  result.distance = Math.hypot(px - result.x, pz - result.z);
+}
+
+function closestTriangleEdge(px, pz, ax, az, bx, bz, cx, cz, result, edge) {
+  const denominator = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+  let inside = false;
+  if (Math.abs(denominator) >= 1e-8) {
+    const u = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / denominator;
+    const v = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / denominator;
+    inside = u >= -1e-7 && v >= -1e-7 && u + v <= 1 + 1e-7;
+  }
+
+  let bestDistance = Infinity;
+  let bestX = px;
+  let bestZ = pz;
+  closestEdge2D(px, pz, ax, az, bx, bz, edge);
+  if (edge.distance < bestDistance) {
+    bestDistance = edge.distance;
+    bestX = edge.x;
+    bestZ = edge.z;
+  }
+  closestEdge2D(px, pz, bx, bz, cx, cz, edge);
+  if (edge.distance < bestDistance) {
+    bestDistance = edge.distance;
+    bestX = edge.x;
+    bestZ = edge.z;
+  }
+  closestEdge2D(px, pz, cx, cz, ax, az, edge);
+  if (edge.distance < bestDistance) {
+    bestDistance = edge.distance;
+    bestX = edge.x;
+    bestZ = edge.z;
+  }
+  result.x = bestX;
+  result.z = bestZ;
+  result.distance = Math.sqrt(bestDistance);
+  result.inside = inside;
+}
+
+function resolveTriangleRockCollisions(position, x, z, rock) {
+  const closest = { x: 0, z: 0, distance: 0, inside: false };
+  const edge = { x: 0, z: 0, distance: 0 };
+  const triangles = rock.triangles;
+  for (let offset = 0; offset < triangles.length; offset += 9) {
+    const ax = triangles[offset];
+    const ay = triangles[offset + 1];
+    const az = triangles[offset + 2];
+    const bx = triangles[offset + 3];
+    const by = triangles[offset + 4];
+    const bz = triangles[offset + 5];
+    const cx = triangles[offset + 6];
+    const cy = triangles[offset + 7];
+    const cz = triangles[offset + 8];
+    const minY = Math.min(ay, by, cy);
+    const maxY = Math.max(ay, by, cy);
+    if (position.y + PLAYER_HEIGHT < minY || position.y > maxY) continue;
+
+    closestTriangleEdge(x, z, ax, az, bx, bz, cx, cz, closest, edge);
+    if (!closest.inside && closest.distance >= PLAYER_RADIUS) continue;
+
+    // Outside the triangle, push away from its nearest edge. Inside its
+    // projection, push through that edge instead of using the rock's AABB.
+    let dx = closest.inside ? closest.x - x : x - closest.x;
+    let dz = closest.inside ? closest.z - z : z - closest.z;
+    let length = Math.hypot(dx, dz);
+    if (length < 1e-8) {
+      // Use the triangle normal when the player is exactly on an edge.
+      const abx = bx - ax;
+      const aby = by - ay;
+      const abz = bz - az;
+      const acx = cx - ax;
+      const acy = cy - ay;
+      const acz = cz - az;
+      dx = aby * acz - abz * acy;
+      dz = abx * acy - aby * acx;
+      const centerX = (ax + bx + cx) / 3;
+      const centerZ = (az + bz + cz) / 3;
+      if (dx * (x - centerX) + dz * (z - centerZ) < 0) {
+        dx = -dx;
+        dz = -dz;
+      }
+      length = Math.hypot(dx, dz);
+    }
+    if (length > 1e-8) {
+      x = closest.x + (dx / length) * PLAYER_RADIUS;
+      z = closest.z + (dz / length) * PLAYER_RADIUS;
+      continue;
+    }
+
+    // Degenerate vertical triangles have no horizontal normal. This fallback
+    // is only for a center exactly on such an edge, not for normal rock bounds.
+    const left = x - rock.minX;
+    const right = rock.maxX - x;
+    const back = z - rock.minZ;
+    const front = rock.maxZ - z;
+    const nearest = Math.min(left, right, back, front);
+    if (nearest === left) x = rock.minX - PLAYER_RADIUS;
+    else if (nearest === right) x = rock.maxX + PLAYER_RADIUS;
+    else if (nearest === back) z = rock.minZ - PLAYER_RADIUS;
+    else z = rock.maxZ + PLAYER_RADIUS;
+  }
+  return { x, z };
+}
+
 function resolveRockCollisions(position, x, z, colliders) {
-  // Two passes also separate the player when two rock bounds overlap.
+  // Two passes also separate the player when two rock surfaces overlap.
   for (let pass = 0; pass < 2; pass += 1) {
     for (const rock of colliders) {
       if (!overlapsRockVertical(position, rock)) continue;
-      const closestX = clamp(x, rock.minX, rock.maxX);
-      const closestZ = clamp(z, rock.minZ, rock.maxZ);
-      const dx = x - closestX;
-      const dz = z - closestZ;
-      const distance = Math.hypot(dx, dz);
-      if (distance >= PLAYER_RADIUS) continue;
+      if (x < rock.minX - PLAYER_RADIUS || x > rock.maxX + PLAYER_RADIUS
+        || z < rock.minZ - PLAYER_RADIUS || z > rock.maxZ + PLAYER_RADIUS) continue;
 
-      if (distance > 1e-8) {
-        x = closestX + (dx / distance) * PLAYER_RADIUS;
-        z = closestZ + (dz / distance) * PLAYER_RADIUS;
+      // A player at or above the real surface can move onto or over the rock;
+      // this prevents side collision from stopping a landing prematurely.
+      const currentSurface = rockSurfaceAt(rock, position.x, position.z);
+      const candidateSurface = rockSurfaceAt(rock, x, z);
+      if ((currentSurface !== -Infinity && position.y >= currentSurface - ROCK_TOP_TOLERANCE)
+        || (candidateSurface !== -Infinity && position.y >= candidateSurface - ROCK_TOP_TOLERANCE)) continue;
+
+      if (!rock.triangles) {
+        const closestX = clamp(x, rock.minX, rock.maxX);
+        const closestZ = clamp(z, rock.minZ, rock.maxZ);
+        const dx = x - closestX;
+        const dz = z - closestZ;
+        const distance = Math.hypot(dx, dz);
+        if (distance >= PLAYER_RADIUS) continue;
+        if (distance > 1e-8) {
+          x = closestX + (dx / distance) * PLAYER_RADIUS;
+          z = closestZ + (dz / distance) * PLAYER_RADIUS;
+          continue;
+        }
+        const left = x - rock.minX;
+        const right = rock.maxX - x;
+        const back = z - rock.minZ;
+        const front = rock.maxZ - z;
+        const nearest = Math.min(left, right, back, front);
+        if (nearest === left) x = rock.minX - PLAYER_RADIUS;
+        else if (nearest === right) x = rock.maxX + PLAYER_RADIUS;
+        else if (nearest === back) z = rock.minZ - PLAYER_RADIUS;
+        else z = rock.maxZ + PLAYER_RADIUS;
         continue;
       }
 
-      // If the center is inside the bounds, push out through the nearest face.
-      const left = x - rock.minX;
-      const right = rock.maxX - x;
-      const back = z - rock.minZ;
-      const front = rock.maxZ - z;
-      const nearest = Math.min(left, right, back, front);
-      if (nearest === left) x = rock.minX - PLAYER_RADIUS;
-      else if (nearest === right) x = rock.maxX + PLAYER_RADIUS;
-      else if (nearest === back) z = rock.minZ - PLAYER_RADIUS;
-      else z = rock.maxZ + PLAYER_RADIUS;
+      const resolved = resolveTriangleRockCollisions(position, x, z, rock);
+      x = resolved.x;
+      z = resolved.z;
     }
   }
   return { x, z };
@@ -85,8 +241,9 @@ function rockSupport(colliders, x, z, previousY) {
   for (const rock of colliders) {
     if (x < rock.minX - margin || x > rock.maxX + margin
       || z < rock.minZ - margin || z > rock.maxZ + margin) continue;
-    if (previousY < rock.maxY - GROUND_TOLERANCE) continue;
-    support = Math.max(support, rock.maxY);
+    const surface = rockSurfaceAt(rock, x, z, margin);
+    if (surface === -Infinity || previousY < surface - GROUND_TOLERANCE) continue;
+    support = Math.max(support, surface);
   }
   return support;
 }

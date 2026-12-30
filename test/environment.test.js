@@ -52,7 +52,11 @@ test('M2 environment has varied deterministic rocks and collision bounds', () =>
       assert.ok(collider.minX <= collider.maxX);
       assert.ok(collider.minY <= collider.maxY);
       assert.ok(collider.minZ <= collider.maxZ);
-      assert.ok(Object.values(collider).every(Number.isFinite));
+      assert.ok(['minX', 'maxX', 'minY', 'maxY', 'minZ', 'maxZ']
+        .every((key) => Number.isFinite(collider[key])));
+      assert.ok(collider.triangles.length > 0);
+      assert.equal(collider.triangles.length % 9, 0);
+      assert.ok(collider.triangles.every(Number.isFinite));
     }
 
     for (const name of [

@@ -26,10 +26,30 @@ function makeCollider(dummy, geometry) {
   const box = new THREE.Box3();
   const point = new THREE.Vector3();
   const positions = geometry.attributes.position;
+  const vertices = [];
   for (let index = 0; index < positions.count; index += 1) {
     point.fromBufferAttribute(positions, index).applyMatrix4(dummy.matrix);
     box.expandByPoint(point);
+    vertices.push(point.x, point.y, point.z);
   }
+
+  // Keep the actual transformed triangles for collision. A world-axis-aligned
+  // box adds invisible corners around rotated rocks and rectangular landing
+  // areas above their sloping surfaces.
+  const triangles = [];
+  const index = geometry.index;
+  const triangleCount = index ? index.count / 3 : positions.count / 3;
+  for (let triangle = 0; triangle < triangleCount; triangle += 1) {
+    for (let corner = 0; corner < 3; corner += 1) {
+      const vertex = index ? index.getX(triangle * 3 + corner) : triangle * 3 + corner;
+      triangles.push(
+        vertices[vertex * 3],
+        vertices[vertex * 3 + 1],
+        vertices[vertex * 3 + 2],
+      );
+    }
+  }
+
   return {
     minX: box.min.x,
     maxX: box.max.x,
@@ -37,6 +57,7 @@ function makeCollider(dummy, geometry) {
     maxY: box.max.y,
     minZ: box.min.z,
     maxZ: box.max.z,
+    triangles,
   };
 }
 
