@@ -43,11 +43,23 @@ test('M2 environment has varied deterministic rocks and collision bounds', () =>
     assert.equal(landmarks.count, 3);
     assert.deepEqual(landmarks.userData.landmarkIds, ['west-sentinel', 'east-sentinel', 'north-sentinel']);
 
+    const approach = first.getObjectByName('harvester-approach-rocks');
+    assert.ok(approach.isInstancedMesh);
+    assert.equal(approach.count, 6);
+    assert.equal(approach.userData.stepCount, 6);
     assert.equal(first.getObjectByName('stratified-formations'), undefined);
     assert.equal(first.getObjectByName('dry-branching-vegetation'), undefined);
 
     const colliders = first.userData.rockColliders;
-    assert.equal(colliders.length, instanceCount(clusters) + instanceCount(buried) + landmarks.count);
+    const approachColliders = colliders.slice(-approach.count);
+    assert.equal(approachColliders.length, 6);
+    for (let index = 1; index < approachColliders.length; index += 1) {
+      assert.ok(approachColliders[index].maxY >= approachColliders[index - 1].maxY);
+    }
+    assert.equal(
+      colliders.length,
+      instanceCount(clusters) + instanceCount(buried) + landmarks.count + approach.count,
+    );
     for (const collider of colliders) {
       assert.ok(collider.minX <= collider.maxX);
       assert.ok(collider.minY <= collider.maxY);
@@ -62,7 +74,7 @@ test('M2 environment has varied deterministic rocks and collision bounds', () =>
     for (const name of [
       'clustered-rocks-type-0', 'clustered-rocks-type-1', 'clustered-rocks-type-2',
       'buried-rocks-type-0', 'buried-rocks-type-1', 'buried-rocks-type-2',
-      'navigational-landmarks',
+      'navigational-landmarks', 'harvester-approach-rocks',
     ]) {
       const firstMesh = first.getObjectByName(name);
       const secondMesh = second.getObjectByName(name);

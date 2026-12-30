@@ -23,7 +23,7 @@ Open the local address printed by the server. The server uses Node's built-in HT
 
 A sandworm marks its strike area with a pulsing ring and a directional distance readout. The supplied Dune Sandworm glTF is rotated upright, centered, and scaled to the attack area; its long body extends below the sand during the same timed pop-up. The model has no animation clips, so its mouth and body pose remain static while the whole worm rises and falls. Move outside the ring as the worm makes its pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter. A hit also requires an unobstructed line from the worm's terrain-level target to the player, so rocks and the harvester hull block attacks. Each impact releases a bounded pool of Cannon-es debris that falls and collides with the ground.
 
-A crashed spice harvester landmark rests west of the spawn area, tilted and partially buried in the sand. Its supplied glTF is normalized to a 42-unit length and uses a lightweight oriented hull with a convex side outline and triangle landing surfaces. The browser asset is an offline, vertex-clustered derivative of the original model, merged into seven material batches with its base-color textures retained.
+A crashed spice harvester landmark rests west of the spawn area, tilted and partially buried in the sand. Its supplied glTF is normalized to a 42-unit length and uses a lightweight oriented hull with a convex side outline and triangle landing surfaces. Six flat-topped rocks behind it form a stepped route to the rear roof edge. The browser asset is an offline, vertex-clustered derivative of the original model, merged into seven material batches with its base-color textures retained.
 
 The optional performance monitor in the upper-left shows FPS and frame time; click it to cycle panels. The cinematic pipeline uses ambient occlusion, depth of field, bloom, film grain, vignette, color grading, and ACES tone mapping.
 
@@ -41,7 +41,7 @@ This work is based on "DUNE – Spice Harvester" (https://sketchfab.com/3d-model
 - `src/physics.js` — pooled Cannon-es impact debris
 - `src/terrain.js` — deterministic simplex-noise dunes, arroyos, mesh-aligned height sampling, the threefold-expanded playable world, broad distant dune ridges, a surrounding distant-terrain ring, and rock geometry
 - `src/mountains.js` — deterministic northern desert mountain range with ridged peaks and vertex-colored rock
-- `src/environment.js` — deterministic instanced boulders, slabs, shards, buried rocks, natural landmarks, and triangle-backed collision geometry
+- `src/environment.js` — deterministic instanced boulders, slabs, shards, buried rocks, natural landmarks, harvester approach rocks, and triangle-backed collision geometry
 - `src/harvester.js` — local glTF loading, normalization, crashed-landmark placement, and lightweight oriented-hull collision
 - `src/textures.js` — generated simplex-noise sand and rock textures
 - `src/worm.js` — glTF loading/normalization, warning markers, sandworm pop-ups, and dust animation

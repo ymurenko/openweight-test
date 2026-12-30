@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createRockGeometry, heightAt, seededRandom } from './terrain.js';
 import { createRockTexture } from './textures.js';
+import { HARVESTER_SITE } from './harvester.js';
 
 const TAU = Math.PI * 2;
 
@@ -172,6 +173,62 @@ function addLandmarks(group, geometry, material, colliders) {
   group.add(landmarks);
 }
 
+const HARVESTER_APPROACH_STEPS = [
+  { x: -62, topOffset: 3.4, radius: 3.8 },
+  { x: -53, topOffset: 5.4, radius: 3.8 },
+  { x: -44, topOffset: 7.2, radius: 3.8 },
+  { x: -35, topOffset: 7.4, radius: 3.8 },
+  { x: -29, topOffset: 7.4, radius: 3.8 },
+  { x: -23, topOffset: 7.4, radius: 3.0 },
+];
+
+function createHarvesterStepGeometry() {
+  // Keep the top face flat for reliable landing while varying the sides into
+  // a low-poly rock silhouette. The base is embedded slightly in the sand.
+  const geometry = new THREE.CylinderGeometry(0.72, 1, 1, 6, 1, false);
+  geometry.translate(0, 0.5, 0);
+  const positions = geometry.attributes.position;
+  for (let index = 0; index < positions.count; index += 1) {
+    const x = positions.getX(index);
+    const y = positions.getY(index);
+    const z = positions.getZ(index);
+    const distortion = 1 + Math.sin(x * 12.7 + z * 17.3) * 0.08;
+    positions.setXYZ(index, x * distortion, y, z * distortion);
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.name = 'harvester-approach-rock';
+  return geometry;
+}
+
+function addHarvesterApproach(group, material, colliders) {
+  const geometry = createHarvesterStepGeometry();
+  const mesh = new THREE.InstancedMesh(geometry, material, HARVESTER_APPROACH_STEPS.length);
+  mesh.name = 'harvester-approach-rocks';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  const dummy = new THREE.Object3D();
+  const harvesterGround = heightAt(HARVESTER_SITE.x, HARVESTER_SITE.z);
+  const rotation = new THREE.Matrix4().makeRotationY(HARVESTER_SITE.yaw);
+
+  HARVESTER_APPROACH_STEPS.forEach((step, index) => {
+    const offset = new THREE.Vector3(step.x, 0, 0).applyMatrix4(rotation);
+    const x = HARVESTER_SITE.x + offset.x;
+    const z = HARVESTER_SITE.z + offset.z;
+    const base = heightAt(x, z) - 0.35;
+    const top = harvesterGround + step.topOffset;
+    dummy.position.set(x, base, z);
+    dummy.rotation.set(0, HARVESTER_SITE.yaw + index * 0.17, 0);
+    dummy.scale.set(step.radius, Math.max(1, top - base), step.radius * 0.9);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(index, dummy.matrix);
+    colliders.push(makeCollider(dummy, geometry));
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.userData.stepCount = HARVESTER_APPROACH_STEPS.length;
+  group.add(mesh);
+}
+
 export function createEnvironment({ rockTextures = createRockTexture() } = {}) {
   const group = new THREE.Group();
   group.name = 'composed-environment';
@@ -181,6 +238,7 @@ export function createEnvironment({ rockTextures = createRockTexture() } = {}) {
   addClusteredRocks(group, geometries, rockMaterial, colliders);
   addBuriedRocks(group, geometries, rockMaterial, colliders);
   addLandmarks(group, geometries[2], rockMaterial, colliders);
+  addHarvesterApproach(group, rockMaterial, colliders);
   group.userData.rockColliders = colliders;
   return group;
 }

@@ -184,5 +184,14 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Full `npm test`: 43 passed, 0 failed. Syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL review of the revised jump feel; no browser is installed in this environment.
 
+### Harvester approach rocks — 2026-12-30
+
+- Added six deterministic, flat-topped rocks behind the harvester along its rear axis. Their tops rise in small increments, and the last rock sits beside the rear roof edge so the route works with the revised jump height.
+- Reused the environment's instanced rock material and triangle collider generation. The environment now has 178 rock colliders: the existing 172 plus six approach rocks, all included in movement and sandworm line-of-sight checks.
+- Corrected closed-hull edge handling by sampling slightly ahead along movement when a candidate point is just outside the hull. This lets a player above a lower rear roof cross the player-radius boundary without weakening side collision below the roof.
+- **[tested]** Real optimized glTF route simulation landed on all six approach rocks and then on the harvester roof at approximately `(-204.30, 9.17, 59.46)`. A permanent movement-solver regression now checks the same ground-to-roof sequence using the actual rock instances and hull.
+- **[tested]** Full `npm test`: 45 passed, 0 failed. Syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review of the approach rocks and final roof jump; no browser is installed in this environment.
+
 - M1 and M2 originally required no external textures, HDRIs, or models. The sandworm and harvester glTFs are separately reviewed external assets with their licenses and attribution included.
 - Any future external asset requires a separate license and safety review.

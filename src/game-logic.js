@@ -356,7 +356,22 @@ function resolveRockCollisions(position, x, z, colliders) {
       // A player at or above the real surface can move onto or over the rock;
       // this prevents side collision from stopping a landing prematurely.
       const currentSurface = rockSurfaceAt(rock, position.x, position.z);
-      const candidateSurface = rockSurfaceAt(rock, x, z);
+      let candidateSurface = rockSurfaceAt(rock, x, z);
+      if (rock.solid && rock.solidPolygon && candidateSurface === -Infinity) {
+        // Just outside a closed hull there may be no triangle under the
+        // candidate point, even though the next step enters its roof. Sample
+        // slightly ahead so a player above that roof can cross the edge.
+        const dx = x - position.x;
+        const dz = z - position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance > 1e-8) {
+          candidateSurface = rockSurfaceAt(
+            rock,
+            x + (dx / distance) * PLAYER_RADIUS,
+            z + (dz / distance) * PLAYER_RADIUS,
+          );
+        }
+      }
       if ((currentSurface !== -Infinity && position.y >= currentSurface - ROCK_TOP_TOLERANCE)
         || (candidateSurface !== -Infinity && position.y >= candidateSurface - ROCK_TOP_TOLERANCE)) continue;
 
