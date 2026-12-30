@@ -106,5 +106,13 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review; no browser is installed in this environment.
 
+### M2 mountain-range revision — 2026-12-30
+
+- Reduced the highest peaks from approximately 235 to 116 units and added stronger peak/valley variation along the range.
+- Tapered both ends below the surrounding terrain to avoid a continuous wall-like silhouette.
+- **[tested]** `npm test`: 26 passed, 0 failed, including half-height, end-taper, variation, and north-view visibility checks.
+- **[tested]** Syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review; no browser is installed in this environment.
+
 - No external textures, HDRIs, or models were required for M1 or M2.
 - Any external asset added later requires a separate license and safety review.

@@ -22,11 +22,19 @@ function mountainHeightAt(x, z) {
   );
   // The edges sit below the surrounding terrain, hiding the mesh joins.
   const envelope = Math.pow(Math.sin(Math.PI * depth), 0.72);
+  const halfWidth = MOUNTAIN_RANGE.width / 2;
+  const endTaper = Math.pow(Math.max(0, 1 - (x / halfWidth) ** 2), 0.7);
   const broad = rangeNoise(x * 0.003, depth * 2.4 + 4.2);
   const ridge = 1 - Math.abs(rangeNoise(x * 0.006, depth * 3.8 + 10));
   const detail = detailNoise(x * 0.018, depth * 8);
-  const massif = 75 + (broad * 0.5 + 0.5) * 105 + ridge * 70 + detail * 18;
-  return -10 + envelope * massif;
+  // Vary the skyline along the range so peaks and saddles read separately.
+  const peakVariation = 0.25
+    + (rangeNoise(x * 0.004 + 19, 7.3) * 0.5 + 0.5) * 0.75;
+  const massif = (75 + (broad * 0.5 + 0.5) * 105 + ridge * 70 + detail * 18)
+    * peakVariation;
+  // Peak and end modulation reduce the average height; this keeps the highest
+  // peaks at roughly half of the previous silhouette.
+  return -10 + envelope * endTaper * massif * 0.75;
 }
 
 export function createMountainRange() {
@@ -58,7 +66,7 @@ export function createMountainRange() {
   for (let index = 0; index < positions.count; index += 1) {
     const height = positions.getY(index);
     const slope = 1 - normals.getY(index);
-    const elevation = THREE.MathUtils.clamp((height + 10) / 230, 0, 1);
+    const elevation = THREE.MathUtils.clamp((height + 10) / 115, 0, 1);
     color.copy(lowSand).lerp(rock, THREE.MathUtils.smoothstep(elevation, 0.08, 0.42));
     color.lerp(highRock, THREE.MathUtils.clamp(elevation * 0.72, 0, 0.72));
     color.lerp(shadow, THREE.MathUtils.clamp(slope * 0.9, 0, 0.42));
