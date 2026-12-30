@@ -13,11 +13,14 @@ const BODY_RINGS = 48;
 const BODY_SIDES = 32;
 const TAU = Math.PI * 2;
 const CONE_AXIS = new THREE.Vector3(0, 1, 0);
-const JAW_OPEN_ANGLE = 1.12;
+const MOUTH_RADIUS = 3.55;
+const MOUTH_DEPTH = 4.2;
+const MOUTH_RIM_Y = 0.2;
 const TOOTH_LAYERS = [
-  { count: 28, radius: 3.25, length: 2.1, width: 0.28, height: 0.18, offset: 0 },
-  { count: 24, radius: 2.65, length: 1.65, width: 0.23, height: 0.28, offset: 0.08 },
-  { count: 18, radius: 2.05, length: 1.2, width: 0.18, height: 0.38, offset: 0.16 },
+  { count: 28, radius: 3.12, depth: 0.35, length: 1.25, width: 0.16, offset: 0 },
+  { count: 24, radius: 2.5, depth: 1.05, length: 1.05, width: 0.14, offset: 0.08 },
+  { count: 20, radius: 1.9, depth: 1.75, length: 0.9, width: 0.12, offset: 0.16 },
+  { count: 16, radius: 1.3, depth: 2.45, length: 0.75, width: 0.1, offset: 0.24 },
 ];
 
 function makeMaterial(color, options = {}) {
@@ -173,12 +176,6 @@ export class SandwormVisual {
       emissiveIntensity: 0.7,
       side: THREE.DoubleSide,
     });
-    const jawMaterial = makeMaterial(0x5a3028, {
-      roughness: 0.88,
-      emissive: 0x1a0705,
-      emissiveIntensity: 0.25,
-      side: THREE.DoubleSide,
-    });
 
     this.body = new THREE.Mesh(createBodyGeometry(), bodyMaterial);
     this.body.name = 'worm-body';
@@ -203,7 +200,7 @@ export class SandwormVisual {
     this.group.add(this.head);
 
     const headCollar = new THREE.Mesh(
-      new THREE.CircleGeometry(bodyRadius(1) * 1.08, BODY_SIDES),
+      new THREE.RingGeometry(MOUTH_RADIUS * 0.9, bodyRadius(1) * 1.08, BODY_SIDES),
       bodyMaterial,
     );
     headCollar.name = 'head-collar';
@@ -216,54 +213,47 @@ export class SandwormVisual {
     mouthRim.position.y = 0.28;
     this.head.add(mouthRim);
 
-    const mouth = new THREE.Mesh(new THREE.CircleGeometry(3.55, 48), mouthMaterial);
-    mouth.name = 'mouth';
-    mouth.rotation.x = -Math.PI / 2;
-    mouth.position.y = 0.12;
-    this.head.add(mouth);
+    // The throat is a recessed cone, not a flat disk or a pair of hinged jaws.
+    this.mouthAssembly = new THREE.Group();
+    this.mouthAssembly.name = 'mouth-assembly';
+    this.mouthAssembly.position.y = MOUTH_RIM_Y;
+    this.head.add(this.mouthAssembly);
 
-    // Each jaw is hinged along the mouth's diameter. Teeth ride with the plates.
-    this.jawAssembly = new THREE.Group();
-    this.jawAssembly.name = 'jaw-assembly';
-    this.jawAssembly.position.y = 0.22;
-    this.jawAssembly.rotation.x = -Math.PI / 2;
-    this.head.add(this.jawAssembly);
-
-    this.jawLeft = new THREE.Group();
-    this.jawLeft.name = 'jaw-left';
-    this.jawRight = new THREE.Group();
-    this.jawRight.name = 'jaw-right';
-    this.jawAssembly.add(this.jawLeft, this.jawRight);
-
-    const leftPlate = new THREE.Mesh(
-      new THREE.CircleGeometry(3.55, 32, Math.PI / 2, Math.PI),
-      jawMaterial,
+    const throat = new THREE.Mesh(
+      new THREE.ConeGeometry(MOUTH_RADIUS, MOUTH_DEPTH, 64, 8, true),
+      mouthMaterial,
     );
-    leftPlate.name = 'jaw-left-plate';
-    this.jawLeft.add(leftPlate);
-    const rightPlate = new THREE.Mesh(
-      new THREE.CircleGeometry(3.55, 32, -Math.PI / 2, Math.PI),
-      jawMaterial,
+    throat.name = 'conical-throat';
+    throat.rotation.x = Math.PI;
+    throat.position.y = -MOUTH_DEPTH / 2;
+    this.mouthAssembly.add(throat);
+
+    // A recessed dark base keeps the contracted mouth from becoming see-through.
+    const throatBase = new THREE.Mesh(
+      new THREE.CircleGeometry(MOUTH_RADIUS * 0.98, 64),
+      mouthMaterial,
     );
-    rightPlate.name = 'jaw-right-plate';
-    this.jawRight.add(rightPlate);
+    throatBase.name = 'throat-base';
+    throatBase.rotation.x = -Math.PI / 2;
+    throatBase.position.y = MOUTH_RIM_Y - MOUTH_DEPTH + 0.05;
+    this.head.add(throatBase);
 
     const toothMaterial = makeMaterial(0xc49a78, { roughness: 0.72, flatShading: true });
     const toothDirection = new THREE.Vector3();
     for (const [layerIndex, layer] of TOOTH_LAYERS.entries()) {
-      const toothGeometry = new THREE.ConeGeometry(layer.width, layer.length, 7);
+      const toothGeometry = new THREE.ConeGeometry(layer.width, layer.length, 6);
       for (let index = 0; index < layer.count; index += 1) {
         const angle = (index / layer.count) * TAU + layer.offset;
         const x = Math.cos(angle) * layer.radius;
-        const y = -Math.sin(angle) * layer.radius;
-        const jaw = x < 0 ? this.jawLeft : this.jawRight;
+        const z = Math.sin(angle) * layer.radius;
         const tooth = new THREE.Mesh(toothGeometry, toothMaterial);
         tooth.name = `mouth-tooth-${layerIndex}-${index}`;
         tooth.userData.layer = layerIndex;
-        tooth.position.set(x, y, layer.height);
-        toothDirection.set(-Math.cos(angle), Math.sin(angle), 0.16).normalize();
+        tooth.position.set(x, -layer.depth, z);
+        // Point each thin tooth inward and slightly down the throat wall.
+        toothDirection.set(-Math.cos(angle), -0.28, -Math.sin(angle)).normalize();
         tooth.quaternion.setFromUnitVectors(CONE_AXIS, toothDirection);
-        jaw.add(tooth);
+        this.mouthAssembly.add(tooth);
       }
     }
     this.updateMouthClosure(0);
@@ -347,9 +337,10 @@ export class SandwormVisual {
   }
 
   updateMouthClosure(closure) {
-    const openAngle = JAW_OPEN_ANGLE * (1 - THREE.MathUtils.clamp(closure, 0, 1));
-    this.jawLeft.rotation.y = openAngle;
-    this.jawRight.rotation.y = -openAngle;
+    const amount = THREE.MathUtils.clamp(closure, 0, 1);
+    // Contract the complete throat and its tooth rings radially, like a sphincter.
+    const radialScale = 1 - amount * 0.92;
+    this.mouthAssembly.scale.set(radialScale, 1 - amount * 0.18, radialScale);
   }
 
   updateDust(strikeAge) {

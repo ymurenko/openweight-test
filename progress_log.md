@@ -8,12 +8,12 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M1 — Wind-shaped terrain and organic sandworm foundation
 
-**Status: Completed — refinement awaiting browser test**
+**Status: Completed — mouth correction awaiting browser test**
 
 - Replace the mostly isotropic dune height field with wind-aligned, asymmetric dunes and finer near-field terrain detail.
 - Add slope-aware sand coloring and improve the distant terrain's dune language.
 - Replace the stacked cylinder worm body with a continuous tapered mesh, procedural surface detail, articulated posing, and a more organic mouth/head.
-- After the first browser test, add three concentric tooth layers (70 teeth total), hinged jaw plates that close after the pop-up, and halve the previous pop-up height.
+- After the first browser test, halve the previous pop-up height and use a recessed conical throat with four layers of 88 thin teeth that contract radially when the mouth closes.
 - Preserve the warning ring, attack timing, hit detection, debris hooks, and scene cleanup behavior.
 
 **Completion criteria**
@@ -21,11 +21,11 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 - [x] Deterministic terrain and geometry tests pass.
 - [x] Syntax and diff checks pass.
 - [x] Warning ring, attack timing, hit detection, debris hooks, and cleanup are preserved.
-- [ ] Browser visual review of the M1 refinement — requested before M2 begins.
+- [ ] Browser visual review of the M1 mouth correction — requested before M2 begins.
 
 ### M2 — Composed environment and ecosystem detail
 
-**Status: Blocked — waiting for M1 refinement browser test**
+**Status: Blocked — waiting for M1 mouth correction browser test**
 
 - Cluster rocks and outcrops instead of scattering them uniformly.
 - Add stratified formations, buried rocks, arroyos, dry branching vegetation, and navigational landmarks.
@@ -64,15 +64,16 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 - **[tested]** The game, terrain module, and worm module returned HTTP 200 from the local server.
 - **[not tested]** Browser/WebGL visual review; no browser is installed in this environment.
 
-### M1 refinement — 2026-12-29
+### M1 mouth correction — 2026-12-29
 
-- First browser test: the user reported that M1 looked good and requested the mouth and pop-up refinements.
-- **[tested]** Three tooth layers contain 70 teeth; jaw angles change from open to closed after the rise.
-- **[tested]** Pop-up height is 31% of `FULL_POP_UP_HEIGHT`, half the previous 62% setting.
+- The user reported that the hinged mouth closed incorrectly and requested a conical, tooth-lined throat that contracts instead.
+- **[tested]** The throat is a recessed cone with four tooth layers containing 88 thin teeth; radial scales change from 1 to 0.08 after the rise.
+- **[tested]** The head collar is an annulus so it does not cover the throat.
+- **[tested]** Pop-up height remains 31% of `FULL_POP_UP_HEIGHT`, half the previous 62% setting.
 - **[tested]** `npm test`: 14 passed, 0 failed; syntax checks and `git diff --check` passed.
-- **[not tested]** Browser/WebGL visual review of the refinement; no browser is installed in this environment.
+- **[not tested]** Browser/WebGL visual review of the correction; no browser is installed in this environment.
 
-M1 refinement is implemented. M2 remains blocked until the browser test is completed.
+M1 correction is implemented. M2 remains blocked until the browser test is completed.
 
 - No external textures, HDRIs, or models were required for M1.
 - Any external asset added later requires a separate license and safety review.
