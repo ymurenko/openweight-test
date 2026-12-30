@@ -194,11 +194,9 @@ test('a closed hull allows entry above a lower roof edge', () => {
   assert.ok(distance() < before - 0.01);
 });
 
-test('approach rocks form a jump route onto the harvester roof', () => {
+test('sand dune behind harvester provides a route to the rear roof', () => {
   const environment = createEnvironment({ rockTextures: {} });
   try {
-    const approachMesh = environment.getObjectByName('harvester-approach-rocks');
-    const approach = environment.userData.rockColliders.slice(-approachMesh.count);
     const placement = new THREE.Object3D();
     placement.position.set(
       HARVESTER_SITE.x,
@@ -217,34 +215,8 @@ test('approach rocks form a jump route onto the harvester roof', () => {
     );
     const colliders = [...environment.userData.rockColliders, hull];
     const roofPoint = new THREE.Vector3(-18, 0, 0).applyMatrix4(placement.matrixWorld);
-
-    // Ask the real movement solver where the rear roof supports a falling player.
-    const roofProbe = {
-      position: new THREE.Vector3(roofPoint.x, 30, roofPoint.z),
-      verticalVelocity: 0,
-      grounded: false,
-    };
-    for (let frame = 0; frame < 600 && !roofProbe.grounded; frame += 1) {
-      updatePlayerMotion(roofProbe, {
-        dt: 1 / 60,
-        direction: { x: 0, z: 0 },
-        speed: 0,
-        colliders: [hull],
-        heightAt: () => -Infinity,
-      });
-    }
-    assert.equal(roofProbe.grounded, true);
-
-    const targets = approach.map((collider, index) => {
-      const matrix = new THREE.Matrix4();
-      approachMesh.getMatrixAt(index, matrix);
-      const position = new THREE.Vector3().setFromMatrixPosition(matrix);
-      return { x: position.x, z: position.z, y: collider.maxY };
-    });
-    targets.push({ x: roofPoint.x, z: roofPoint.z, y: roofProbe.position.y });
-
     const rotation = new THREE.Matrix4().makeRotationY(HARVESTER_SITE.yaw);
-    const startOffset = new THREE.Vector3(-66, 0, 0).applyMatrix4(rotation);
+    const startOffset = new THREE.Vector3(-70, 0, 0).applyMatrix4(rotation);
     const startX = HARVESTER_SITE.x + startOffset.x;
     const startZ = HARVESTER_SITE.z + startOffset.z;
     const player = {
@@ -252,29 +224,27 @@ test('approach rocks form a jump route onto the harvester roof', () => {
       verticalVelocity: 0,
       grounded: true,
     };
-    let targetIndex = 0;
-    for (let frame = 0; frame < 1800 && targetIndex < targets.length; frame += 1) {
-      const target = targets[targetIndex];
-      const dx = target.x - player.position.x;
-      const dz = target.z - player.position.z;
+    const distanceToRoof = () => Math.hypot(
+      roofPoint.x - player.position.x,
+      roofPoint.z - player.position.z,
+    );
+    let landedOnRoof = false;
+    for (let frame = 0; frame < 1200; frame += 1) {
+      const dx = roofPoint.x - player.position.x;
+      const dz = roofPoint.z - player.position.z;
       const distance = Math.hypot(dx, dz);
       const direction = distance > 0.01 ? { x: dx / distance, z: dz / distance } : { x: 0, z: 0 };
-      if (player.grounded) {
-        if (Math.abs(player.position.y - target.y) < 0.35 && distance < 1.5) {
-          targetIndex += 1;
-          continue;
-        }
-        jumpPlayer(player);
-      }
+      if (player.grounded) jumpPlayer(player);
       updatePlayerMotion(player, { dt: 1 / 60, direction, speed: 6.5, colliders, heightAt });
+      if (player.grounded && player.position.y > 8.5 && distanceToRoof() < 3) {
+        landedOnRoof = true;
+        break;
+      }
     }
-    assert.equal(
-      targetIndex,
-      targets.length,
-      `route stopped at target ${targetIndex + 1} at ${player.position.toArray().join(', ')}`,
+    assert.ok(
+      landedOnRoof,
+      `dune route did not reach the roof at ${player.position.toArray().join(', ')}`,
     );
-    assert.equal(player.grounded, true);
-    assert.ok(player.position.y > approach.at(-1).maxY);
   } finally {
     disposeObject(environment);
   }

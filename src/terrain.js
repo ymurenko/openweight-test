@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createNoise2D } from 'simplex-noise';
+import { HARVESTER_SITE } from './sites.js';
 
 export const WORLD_SIZE = 1560;
 export const PLAY_AREA = 660;
@@ -68,6 +69,34 @@ export function windDuneProfile(phase) {
   return 1 - smooth((cycle - windwardEnd) / (1 - windwardEnd));
 }
 
+const HARVESTER_DUNE = Object.freeze({
+  start: -70,
+  crest: -28,
+  end: -19,
+  height: 6,
+  width: 18,
+});
+
+// A broad, asymmetric dune replaces the former rock steps behind the harvester.
+// Its local coordinates follow the vehicle's rear axis, and it ends before the
+// harvester's origin so the landmark keeps its original terrain placement.
+export function harvesterDuneHeightAt(x, z) {
+  const dx = x - HARVESTER_SITE.x;
+  const dz = z - HARVESTER_SITE.z;
+  const cosine = Math.cos(HARVESTER_SITE.yaw);
+  const sine = Math.sin(HARVESTER_SITE.yaw);
+  const localX = cosine * dx - sine * dz;
+  const localZ = sine * dx + cosine * dz;
+  const { start, crest, end, height, width } = HARVESTER_DUNE;
+  if (localX <= start || localX >= end || Math.abs(localZ) >= width) return 0;
+
+  const along = localX < crest
+    ? smooth(THREE.MathUtils.clamp((localX - start) / (crest - start), 0, 1))
+    : 1 - smooth(THREE.MathUtils.clamp((localX - crest) / (end - crest), 0, 1));
+  const across = 1 - (localZ / width) ** 2;
+  return height * along * across * across;
+}
+
 // The raw height function is sampled at the terrain mesh vertices.
 function rawHeightAt(x, z) {
   // Wind travels along (0.8, 0.6); across is perpendicular to it.
@@ -88,7 +117,7 @@ function rawHeightAt(x, z) {
   const surfaceDetail = detailNoise(x * 0.22, z * 0.22) * 0.08;
   return primary + secondary + broadDunes + smallDunes + surfaceDetail
     + (valueNoise(x * 0.045, z * 0.045) - 0.5) * 0.35
-    - arroyoDepthAt(x, z);
+    - arroyoDepthAt(x, z) + harvesterDuneHeightAt(x, z);
 }
 
 // Two shallow, winding channels give the landscape readable routes and landmarks.

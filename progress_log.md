@@ -193,5 +193,14 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Full `npm test`: 45 passed, 0 failed. Syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review of the approach rocks and final roof jump; no browser is installed in this environment.
 
+### Harvester dune replacement — 2026-12-30
+
+- Removed the six harvester approach rocks and their colliders, restoring the environment to 172 rock colliders.
+- Added a broad, asymmetric sand dune in the same rear approach area. Its smooth crest and lee slope are part of the main terrain height function, so the rendered sand and player support use the same surface without a separate rock collider.
+- Moved the shared harvester placement constants into `src/sites.js` so terrain shaping and harvester placement stay aligned without a circular import. The dune ends before the harvester origin, preserving its original terrain placement.
+- Preserved the closed-hull roof-edge handling and verified a simulated route from the dune to the rear roof. Other rock collision and attack line-of-sight behavior, warning rings, timing, debris, and cleanup remain unchanged.
+- **[tested]** Full `npm test`: 46 passed, 0 failed. Syntax checks and `git diff --check` passed, including dune shape, terrain-mesh alignment, and roof-route regressions.
+- **[not tested]** Browser/WebGL visual review of the dune’s shape and the final roof jump; no browser is installed in this environment.
+
 - M1 and M2 originally required no external textures, HDRIs, or models. The sandworm and harvester glTFs are separately reviewed external assets with their licenses and attribution included.
 - Any future external asset requires a separate license and safety review.

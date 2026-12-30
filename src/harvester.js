@@ -1,17 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { heightAt } from './terrain.js';
+import { HARVESTER_SITE } from './sites.js';
 
+export { HARVESTER_SITE } from './sites.js';
 export const HARVESTER_MODEL_URL = '/assets/spice-harvester/scene.gltf';
 export const HARVESTER_LENGTH = 42;
-export const HARVESTER_SITE = Object.freeze({
-  x: -190,
-  z: 70,
-  yaw: -0.65,
-  pitch: -0.09,
-  roll: 0.16,
-  bury: 1.4,
-});
 
 function normalizedBounds(model) {
   model.updateMatrixWorld(true);

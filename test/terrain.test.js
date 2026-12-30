@@ -7,12 +7,21 @@ import {
   createRockGeometry,
   createTerrain,
   distantDuneHeightAt,
+  harvesterDuneHeightAt,
   heightAt,
   PLAY_AREA,
   seededRandom,
   windDuneProfile,
   WORLD_SIZE,
 } from '../src/terrain.js';
+import { HARVESTER_SITE } from '../src/sites.js';
+
+function harvesterLocalToWorld(x, z = 0) {
+  const offset = new THREE.Vector3(x, 0, z).applyMatrix4(
+    new THREE.Matrix4().makeRotationY(HARVESTER_SITE.yaw),
+  );
+  return { x: HARVESTER_SITE.x + offset.x, z: HARVESTER_SITE.z + offset.z };
+}
 
 test('M3 expands each playable dimension threefold and moves the distant ring outward', () => {
   assert.equal(WORLD_SIZE, 1560);
@@ -31,8 +40,9 @@ test('terrain height is deterministic and finite', () => {
 test('height sampling follows the rendered terrain triangles', () => {
   const terrain = createTerrain();
   const raycaster = new THREE.Raycaster();
+  const duneCrest = harvesterLocalToWorld(-28);
   try {
-    for (const [x, z] of [[1.3, 2.7], [48, 0], [100, 100]]) {
+    for (const [x, z] of [[1.3, 2.7], [48, 0], [100, 100], [duneCrest.x, duneCrest.z]]) {
       raycaster.set(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0));
       const hit = raycaster.intersectObject(terrain, false)[0];
       assert.ok(hit, `expected terrain hit at ${x}, ${z}`);
@@ -42,6 +52,18 @@ test('height sampling follows the rendered terrain triangles', () => {
     terrain.geometry.dispose();
     terrain.material.dispose();
   }
+});
+
+test('harvester dune is a broad rise that leaves the landmark placement unchanged', () => {
+  const crest = harvesterLocalToWorld(-28);
+  const across = harvesterLocalToWorld(-28, 9);
+  assert.ok(Math.abs(harvesterDuneHeightAt(crest.x, crest.z) - 6) < 1e-8);
+  assert.ok(harvesterDuneHeightAt(across.x, across.z) < 4);
+  assert.equal(harvesterDuneHeightAt(HARVESTER_SITE.x, HARVESTER_SITE.z), 0);
+  const start = harvesterLocalToWorld(-70);
+  const end = harvesterLocalToWorld(-19);
+  assert.equal(harvesterDuneHeightAt(start.x, start.z), 0);
+  assert.equal(harvesterDuneHeightAt(end.x, end.z), 0);
 });
 
 test('distant terrain does not overlap the playable sand surface', () => {
