@@ -94,13 +94,13 @@ test('harvester hull provides landing support to the existing movement solver', 
   assert.equal(player.verticalVelocity, 0);
 });
 
-test('a grounded jump can land on top of the harvester hull', () => {
+test('a grounded jump can land on top of a low harvester hull', () => {
   const hull = makeHarvesterHull(
     new THREE.Matrix4(),
-    new THREE.Box3(new THREE.Vector3(-2, 0, -2), new THREE.Vector3(2, 14, 2)),
+    new THREE.Box3(new THREE.Vector3(-2, 0, -2), new THREE.Vector3(2, 2.5, 2)),
   );
   const player = {
-    position: new THREE.Vector3(0, 0, 5),
+    position: new THREE.Vector3(0, 0, 3.5),
     verticalVelocity: 0,
     grounded: true,
   };
@@ -115,25 +115,25 @@ test('a grounded jump can land on top of the harvester hull', () => {
       colliders: [hull],
       heightAt: () => 0,
     });
-    if (player.grounded && player.position.y >= 13.9) {
+    if (player.grounded && player.position.y >= 2.4) {
       landedOnTop = true;
       break;
     }
     if (frame > 60 && player.grounded && player.position.y < 1) break;
   }
   assert.equal(landedOnTop, true);
-  assert.ok(Math.abs(player.position.y - 14) < 1e-8);
+  assert.ok(Math.abs(player.position.y - 2.5) < 1e-8);
 });
 
-test('a grounded jump can land on a tilted harvester hull', () => {
+test('a grounded jump can land on a low tilted harvester hull', () => {
   const matrix = new THREE.Matrix4().makeRotationFromEuler(
     new THREE.Euler(-0.09, -0.65, 0.16),
   );
   const hull = makeHarvesterHull(
     matrix,
-    new THREE.Box3(new THREE.Vector3(-2, 0, -2), new THREE.Vector3(2, 12, 2)),
+    new THREE.Box3(new THREE.Vector3(-2, 0, -2), new THREE.Vector3(2, 2, 2)),
   );
-  const start = new THREE.Vector3(0, 0, 5).applyMatrix4(matrix);
+  const start = new THREE.Vector3(0, 0, 3.5).applyMatrix4(matrix);
   const center = new THREE.Vector3(0, 0, 0).applyMatrix4(matrix);
   const direction = new THREE.Vector3(center.x - start.x, 0, center.z - start.z).normalize();
   const player = {
@@ -151,11 +151,11 @@ test('a grounded jump can land on a tilted harvester hull', () => {
       colliders: [hull],
       heightAt: () => 0,
     });
-    if (player.grounded && player.position.y > 5) {
+    if (player.grounded && player.position.y > 1) {
       landedOnTop = true;
       break;
     }
-    if (frame > 60 && player.grounded && player.position.y < 1) break;
+    if (frame > 60 && player.grounded && player.position.y < 0.5) break;
   }
   assert.equal(landedOnTop, true);
 });

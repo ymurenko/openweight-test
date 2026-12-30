@@ -1,8 +1,8 @@
 export const PLAYER_RADIUS = 0.42;
 export const PLAYER_HEIGHT = 1.7;
-// The high arc is needed to reach the crashed harvester's roof while retaining
-// the same gravity, grounded jump, and landing rules as other surfaces.
-export const JUMP_SPEED = 24;
+// Increase the original jump height by 10% without changing gravity. Since
+// height is proportional to velocity squared, the velocity factor is sqrt(1.1).
+export const JUMP_SPEED = 10 * Math.sqrt(1.1);
 export const GRAVITY = 18;
 
 const GROUND_TOLERANCE = 0.18;

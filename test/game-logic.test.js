@@ -5,6 +5,7 @@ import {
   attackHitsPlayer,
   clamp,
   horizontalDistance,
+  JUMP_SPEED,
   jumpPlayer,
   movementDirection,
   updatePlayerMotion,
@@ -102,7 +103,9 @@ test('airborne movement onto rising sand cannot clip through', () => {
   }
 });
 
-test('jumping remains inside the play area and lands', () => {
+test('jumping adds ten percent to the original height and remains in bounds', () => {
+  // With unchanged gravity, jump height is proportional to velocity squared.
+  assert.ok(Math.abs((JUMP_SPEED ** 2) / (10 ** 2) - 1.1) < 1e-12);
   const player = { position: { x: 9, y: 0, z: 0 }, verticalVelocity: 0, grounded: true };
   assert.equal(jumpPlayer(player), true);
   for (let frame = 0; frame < 180; frame += 1) {

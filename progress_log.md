@@ -176,5 +176,13 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Full `npm test`: 43 passed, 0 failed. Syntax checks and `git diff --check` passed. A 600-update real-environment movement inspection remained finite and completed in 4.7 ms.
 - **[not tested]** Browser/WebGL visual review of jump feel, hull alignment, and attack occlusion; no browser is installed in this environment.
 
+### Jump height revision — 2026-12-30
+
+- Restored the original jump-velocity basis of 10 and increased the original jump **height** by 10%, rather than increasing velocity by 10%. With gravity unchanged at 18, `JUMP_SPEED` is now `10 × √1.1` (approximately 10.488), giving a continuous apex of approximately 3.056 instead of 2.778 units.
+- Removed the previous high-arc harvester-roof expectation. The full-size harvester roof is above the normal jump arc; hull collision, landing support, and sandworm occlusion are unchanged.
+- Updated the jump-height and low-hull landing regressions accordingly.
+- **[tested]** Full `npm test`: 43 passed, 0 failed. Syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL review of the revised jump feel; no browser is installed in this environment.
+
 - M1 and M2 originally required no external textures, HDRIs, or models. The sandworm and harvester glTFs are separately reviewed external assets with their licenses and attribution included.
 - Any future external asset requires a separate license and safety review.
