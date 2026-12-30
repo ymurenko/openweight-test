@@ -1,6 +1,6 @@
 # Arrakis — Desert Walk
 
-A first-person Three.js game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, jump, and evade telegraphed sandworm attacks. The scene includes an atmospheric sky shader, wind-shaped simplex dunes, carved arroyos, varied angular rock clusters and natural landmarks, procedural sand and rock textures, animated wind-blown sand, continuous articulated worm pop-ups with dust, physics-driven debris, and cinematic post-processing. Terrain and rocks support collision, and Space jumps onto rock surfaces. The distant terrain surrounds the detailed playable mesh without overlapping it, so the visible sand and collision surface stay aligned.
+A first-person Three.js game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, jump, and evade telegraphed sandworm attacks. The scene includes an atmospheric sky shader, wind-shaped simplex dunes, carved arroyos, varied angular rock clusters and natural landmarks, procedural sand and rock textures, animated wind-blown sand, continuous articulated worm pop-ups with dust, physics-driven debris, and cinematic post-processing. Terrain and rocks support collision, and Space jumps onto rock surfaces. The distant terrain surrounds the detailed playable mesh without overlapping it, so the visible sand and collision surface stay aligned. A huge procedural desert mountain range rises to the north, with warm rock colors and atmospheric haze.
 
 ## Run
 
@@ -32,6 +32,7 @@ The optional performance monitor in the upper-left shows FPS and frame time; cli
 - `src/post-processing.js` — advanced cinematic effects and tone mapping
 - `src/physics.js` — pooled Cannon-es impact debris
 - `src/terrain.js` — deterministic simplex-noise dunes, arroyos, mesh-aligned height sampling, a surrounding distant-terrain ring, and rock geometry
+- `src/mountains.js` — deterministic northern desert mountain range with ridged peaks and vertex-colored rock
 - `src/environment.js` — deterministic instanced boulders, slabs, shards, buried rocks, natural landmarks, and collision bounds
 - `src/textures.js` — generated simplex-noise sand and rock textures
 - `src/worm.js` — warning markers, short sandworm pop-ups, and dust animation

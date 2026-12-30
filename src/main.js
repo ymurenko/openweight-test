@@ -3,6 +3,7 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import Stats from 'stats.js';
 import { createPostProcessing } from './post-processing.js';
 import { createEnvironment } from './environment.js';
+import { createMountainRange } from './mountains.js';
 import { DebrisField } from './physics.js';
 import {
   attackHitsPlayer,
@@ -55,7 +56,7 @@ document.body.appendChild(stats.dom);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xd18a5c);
-scene.fog = new THREE.Fog(0xd18a5c, 100, 650);
+scene.fog = new THREE.Fog(0xd18a5c, 140, 1400);
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 2000);
 camera.rotation.order = 'YXZ';
 
@@ -90,6 +91,7 @@ function createSkybox() {
 
 createSkybox();
 scene.add(createDistantTerrain());
+scene.add(createMountainRange());
 scene.add(createTerrain(createSandTexture()));
 const environment = createEnvironment();
 scene.add(environment);

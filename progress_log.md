@@ -98,5 +98,13 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Raycast sampling found no distant-terrain hits or overlaps in the play area; a 20,000-case movement simulation found no terrain clipping or play-area escapes.
 - **[not tested]** Browser/WebGL visual review; no browser is installed in this environment.
 
+### M2 northern mountain range — 2026-12-30
+
+- Added a huge deterministic desert mountain range beyond the northern play boundary, with multiple ridged peaks, warm sand/rock vertex colors, and no external assets.
+- Extended the fog distance so the range remains visible as an atmospheric silhouette when the character faces north.
+- **[tested]** `npm test`: 25 passed, 0 failed, including deterministic geometry and spawn-view peak visibility checks.
+- **[tested]** Syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review; no browser is installed in this environment.
+
 - No external textures, HDRIs, or models were required for M1 or M2.
 - Any external asset added later requires a separate license and safety review.

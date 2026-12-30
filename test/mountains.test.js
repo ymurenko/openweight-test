@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createMountainRange, MOUNTAIN_RANGE } from '../src/mountains.js';
+import { heightAt, PLAY_AREA } from '../src/terrain.js';
+
+function dispose(mountains) {
+  mountains.geometry.dispose();
+  mountains.material.dispose();
+}
+
+test('northern mountain range is deterministic, finite, and outside the play area', () => {
+  const first = createMountainRange();
+  const second = createMountainRange();
+  try {
+    const firstPositions = first.geometry.attributes.position;
+    const secondPositions = second.geometry.attributes.position;
+    assert.deepEqual(firstPositions.array, secondPositions.array);
+    assert.deepEqual(first.geometry.attributes.color.array, second.geometry.attributes.color.array);
+    assert.ok(Array.from(firstPositions.array).every(Number.isFinite));
+    assert.ok(first.geometry.boundingBox.min.z < -PLAY_AREA);
+    assert.ok(first.geometry.boundingBox.max.y > 150);
+    assert.equal(first.geometry.boundingBox.max.z, MOUNTAIN_RANGE.frontZ);
+    assert.equal(first.geometry.boundingBox.min.z, MOUNTAIN_RANGE.backZ);
+  } finally {
+    dispose(first);
+    dispose(second);
+  }
+});
+
+test('mountain peaks are visible from the spawn looking north', () => {
+  const mountains = createMountainRange();
+  const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 2000);
+  try {
+    // Yaw zero looks along -Z, which is north in this scene.
+    camera.position.set(0, heightAt(0, 18) + 1.7, 18);
+    camera.rotation.set(0, 0, 0);
+    camera.updateMatrixWorld();
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    const positions = mountains.geometry.attributes.position;
+    let visiblePeaks = 0;
+    for (let index = 0; index < positions.count; index += 1) {
+      const point = new THREE.Vector3(
+        positions.getX(index),
+        positions.getY(index),
+        positions.getZ(index),
+      );
+      if (point.y < 50 || point.clone().sub(camera.position).dot(forward) <= 0) continue;
+      const projected = point.project(camera);
+      if (projected.z >= -1 && projected.z <= 1
+        && Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1) {
+        visiblePeaks += 1;
+      }
+    }
+    assert.ok(visiblePeaks > 100, `expected visible northern peaks, got ${visiblePeaks}`);
+  } finally {
+    dispose(mountains);
+  }
+});
