@@ -13,9 +13,11 @@ const BODY_RINGS = 48;
 const BODY_SIDES = 32;
 const TAU = Math.PI * 2;
 const CONE_AXIS = new THREE.Vector3(0, 1, 0);
-const MOUTH_RADIUS = 3.55;
+const MOUTH_RADIUS = bodyRadius(1) * 0.9;
+const MOUTH_SCALE = MOUTH_RADIUS / 3.55;
 const MOUTH_DEPTH = 4.2;
 const MOUTH_RIM_Y = 0.2;
+const MOUTH_RIM_TUBE = 0.38;
 const TOOTH_LAYERS = [
   { count: 28, radius: 3.12, depth: 0.35, length: 1.25, width: 0.16, offset: 0 },
   { count: 24, radius: 2.5, depth: 1.05, length: 1.05, width: 0.14, offset: 0.08 },
@@ -207,10 +209,13 @@ export class SandwormVisual {
     headCollar.rotation.x = -Math.PI / 2;
     this.head.add(headCollar);
 
-    const mouthRim = new THREE.Mesh(new THREE.TorusGeometry(3.9, 0.38, 12, 48), ridgeMaterial);
+    const mouthRim = new THREE.Mesh(
+      new THREE.TorusGeometry(MOUTH_RADIUS + MOUTH_RIM_TUBE, MOUTH_RIM_TUBE, 12, 64),
+      ridgeMaterial,
+    );
     mouthRim.name = 'mouth-rim';
     mouthRim.rotation.x = Math.PI / 2;
-    mouthRim.position.y = 0.28;
+    mouthRim.position.y = MOUTH_RIM_Y;
     this.head.add(mouthRim);
 
     // The throat is a recessed cone, not a flat disk or a pair of hinged jaws.
@@ -228,7 +233,7 @@ export class SandwormVisual {
     throat.position.y = -MOUTH_DEPTH / 2;
     this.mouthAssembly.add(throat);
 
-    // A recessed dark base keeps the contracted mouth from becoming see-through.
+    // A recessed dark base keeps the throat from becoming see-through.
     const throatBase = new THREE.Mesh(
       new THREE.CircleGeometry(MOUTH_RADIUS * 0.98, 64),
       mouthMaterial,
@@ -244,8 +249,8 @@ export class SandwormVisual {
       const toothGeometry = new THREE.ConeGeometry(layer.width, layer.length, 6);
       for (let index = 0; index < layer.count; index += 1) {
         const angle = (index / layer.count) * TAU + layer.offset;
-        const x = Math.cos(angle) * layer.radius;
-        const z = Math.sin(angle) * layer.radius;
+        const x = Math.cos(angle) * layer.radius * MOUTH_SCALE;
+        const z = Math.sin(angle) * layer.radius * MOUTH_SCALE;
         const tooth = new THREE.Mesh(toothGeometry, toothMaterial);
         tooth.name = `mouth-tooth-${layerIndex}-${index}`;
         tooth.userData.layer = layerIndex;
@@ -256,7 +261,6 @@ export class SandwormVisual {
         this.mouthAssembly.add(tooth);
       }
     }
-    this.updateMouthClosure(0);
 
     this.mouthLight = new THREE.PointLight(0xff7b42, 0, 32);
     this.mouthLight.position.y = 0.8;
@@ -336,13 +340,6 @@ export class SandwormVisual {
     }
   }
 
-  updateMouthClosure(closure) {
-    const amount = THREE.MathUtils.clamp(closure, 0, 1);
-    // Contract the complete throat and its tooth rings radially, like a sphincter.
-    const radialScale = 1 - amount * 0.92;
-    this.mouthAssembly.scale.set(radialScale, 1 - amount * 0.18, radialScale);
-  }
-
   updateDust(strikeAge) {
     const positions = this.dustGeometry.attributes.position;
     const time = Math.min(Math.max(0, strikeAge - 0.2), 2.8);
@@ -376,13 +373,11 @@ export class SandwormVisual {
     if (isWarning) {
       this.group.visible = false;
       this.dust.visible = false;
-      this.updateMouthClosure(0);
       return;
     }
 
     const strikeAge = age - WARNING_DURATION;
     this.updateDust(strikeAge);
-    this.updateMouthClosure(THREE.MathUtils.smoothstep(strikeAge, 1.2, 1.75));
 
     let rise;
     if (strikeAge < 0.2) rise = 0;

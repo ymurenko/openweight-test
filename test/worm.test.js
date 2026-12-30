@@ -10,7 +10,7 @@ import {
   WARNING_DURATION,
 } from '../src/worm.js';
 
-test('continuous sandworm body has a conical throat and four thin tooth layers', () => {
+test('continuous sandworm body has a wide conical throat and four thin tooth layers', () => {
   const scene = new THREE.Scene();
   const worm = new SandwormVisual(scene, new THREE.Vector3(0, 0, 0));
   assert.equal(worm.ring.geometry.parameters.outerRadius, ATTACK_RADIUS);
@@ -29,8 +29,29 @@ test('continuous sandworm body has a conical throat and four thin tooth layers',
   assert.equal(throat.geometry.parameters.openEnded, true);
   assert.equal(worm.head.getObjectByName('throat-base').geometry.type, 'CircleGeometry');
   const mouthRim = worm.head.getObjectByName('mouth-rim');
+  const openingRadius = mouthRim.geometry.parameters.radius - mouthRim.geometry.parameters.tube;
+  assert.ok(Math.abs(openingRadius - throat.geometry.parameters.radius) < 1e-6);
   const rimRadius = mouthRim.geometry.parameters.radius + mouthRim.geometry.parameters.tube;
   assert.ok(rimRadius < ATTACK_RADIUS);
+
+  // Measure at rest so the body's idle pulse does not alter the reference width.
+  worm.updateBodyPose(0, 0);
+  const positions = worm.body.geometry.attributes.position;
+  const topRingStart = positions.count - 32;
+  let centerX = 0;
+  let centerZ = 0;
+  for (let index = topRingStart; index < positions.count; index += 1) {
+    centerX += positions.getX(index);
+    centerZ += positions.getZ(index);
+  }
+  centerX /= 32;
+  centerZ /= 32;
+  let topBodyRadius = 0;
+  for (let index = topRingStart; index < positions.count; index += 1) {
+    topBodyRadius += Math.hypot(positions.getX(index) - centerX, positions.getZ(index) - centerZ);
+  }
+  topBodyRadius /= 32;
+  assert.ok(Math.abs((openingRadius * 2) / (topBodyRadius * 2) - 0.9) < 1e-6);
 
   const teeth = [];
   worm.mouthAssembly.traverse((object) => {
@@ -50,32 +71,36 @@ test('continuous sandworm body has a conical throat and four thin tooth layers',
   worm.dispose();
 });
 
-test('sandworm contracts its throat after rising and cleans up its scene objects', () => {
+test('sandworm keeps its mouth static and cleans up its scene objects', () => {
   const scene = new THREE.Scene();
   const worm = new SandwormVisual(scene, new THREE.Vector3(0, 0, 0));
   assert.equal(scene.children.length, 3);
   assert.ok(Math.abs(POP_UP_HEIGHT / FULL_POP_UP_HEIGHT - 0.31) < 1e-6);
-  assert.equal(worm.mouthAssembly.scale.x, 1);
+  assert.equal(typeof worm.updateMouthClosure, 'undefined');
+  const assertMouthStatic = () => {
+    assert.equal(worm.mouthAssembly.scale.x, 1);
+    assert.equal(worm.mouthAssembly.scale.y, 1);
+    assert.equal(worm.mouthAssembly.scale.z, 1);
+  };
+  assertMouthStatic();
 
   worm.update(0);
   assert.equal(worm.warning.visible, true);
   assert.equal(worm.group.visible, false);
-  assert.equal(worm.mouthAssembly.scale.x, 1);
+  assertMouthStatic();
 
   worm.update(WARNING_DURATION + 0.5);
   assert.equal(worm.group.visible, true);
   assert.equal(worm.dust.visible, true);
-  assert.equal(worm.mouthAssembly.scale.x, 1);
+  assertMouthStatic();
   const firstPose = Float32Array.from(worm.body.geometry.attributes.position.array);
 
   worm.update(WARNING_DURATION + 0.8);
   assert.notDeepEqual(worm.body.geometry.attributes.position.array, firstPose);
-  assert.equal(worm.mouthAssembly.scale.x, 1);
+  assertMouthStatic();
 
   worm.update(WARNING_DURATION + 1.9);
-  assert.ok(worm.mouthAssembly.scale.x < 0.1);
-  assert.equal(worm.mouthAssembly.scale.x, worm.mouthAssembly.scale.z);
-  assert.ok(worm.mouthAssembly.scale.y < 1);
+  assertMouthStatic();
   assert.ok(Array.from(worm.body.geometry.attributes.position.array).every(Number.isFinite));
   assert.ok(Array.from(worm.dustGeometry.attributes.position.array).every(Number.isFinite));
 
