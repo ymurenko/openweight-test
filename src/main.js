@@ -1,10 +1,8 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
+import Stats from 'stats.js';
+import { createPostProcessing } from './post-processing.js';
+import { DebrisField } from './physics.js';
 import { attackHitsPlayer, clamp, horizontalDistance, movementDirection } from './game-logic.js';
 import {
   createDistantTerrain,
@@ -40,6 +38,13 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
+
+const stats = new Stats();
+stats.dom.id = 'performance-monitor';
+stats.dom.style.top = '64px';
+stats.dom.style.left = '12px';
+stats.dom.title = 'Click to cycle FPS, frame time, and memory';
+document.body.appendChild(stats.dom);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xd18a5c);
@@ -127,55 +132,9 @@ createSkybox();
 scene.add(createDistantTerrain());
 scene.add(createTerrain(createSandTexture()));
 createScenery();
+const debris = new DebrisField(scene);
 
-const composer = new EffectComposer(renderer);
-composer.setPixelRatio(renderer.getPixelRatio());
-composer.setSize(window.innerWidth, window.innerHeight);
-composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.32,
-  0.55,
-  0.86,
-);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
-const cinematicPass = new ShaderPass({
-  uniforms: {
-    tDiffuse: { value: null },
-    time: { value: 0 },
-    vignetteStrength: { value: 0.32 },
-    saturation: { value: 1.08 },
-    contrast: { value: 1.04 },
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    uniform float time;
-    uniform float vignetteStrength;
-    uniform float saturation;
-    uniform float contrast;
-    varying vec2 vUv;
-    void main() {
-      vec4 texel = texture2D(tDiffuse, vUv);
-      float luma = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
-      vec3 graded = mix(vec3(luma), texel.rgb, saturation);
-      graded = (graded - 0.5) * contrast + 0.5;
-      float distanceFromCenter = distance(vUv, vec2(0.5));
-      float vignette = 1.0 - smoothstep(0.25, 0.72, distanceFromCenter) * vignetteStrength;
-      float grain = fract(sin(dot(vUv + vec2(time * 0.001), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-      graded += grain * 0.012;
-      gl_FragColor = vec4(max(graded, vec3(0.0)) * vignette, texel.a);
-    }
-  `,
-});
-composer.addPass(cinematicPass);
+const composer = createPostProcessing(renderer, scene, camera);
 
 const sandCount = 650;
 const sandPositions = new Float32Array(sandCount * 3);
@@ -268,6 +227,7 @@ function clearAttacks() {
 
 function resetGame() {
   clearAttacks();
+  debris.clear();
   player.position.set(0, heightAt(0, 18), 18);
   player.health = 100;
   player.dodgeTime = 0;
@@ -372,6 +332,7 @@ function updateAttacks(dt) {
     attack.visual.update(attack.age);
     if (!attack.struck && attack.age >= WARNING_DURATION) {
       attack.struck = true;
+      debris.spawn(attack.visual.target);
       const distance = horizontalDistance(player.position, attack.target);
       cameraShake = Math.max(cameraShake, distance < 20 ? 0.28 : 0.08);
       if (attackHitsPlayer(player.position, attack.target, ATTACK_RADIUS, player.invulnerable > 0)) {
@@ -524,13 +485,15 @@ loadingLabel.remove();
 const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
+  stats.begin();
   const dt = Math.min(clock.getDelta(), 0.05);
   if (started && !paused) {
     updatePlayer(dt);
     updateAttacks(dt);
+    debris.update(dt);
   }
   updateAmbient(dt);
-  cinematicPass.uniforms.time.value = ambientTime;
   composer.render();
+  stats.end();
 }
 animate();

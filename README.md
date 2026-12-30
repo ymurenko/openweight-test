@@ -1,6 +1,6 @@
 # Arrakis — Desert Walk
 
-A first-person Three.js game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, and dodge telegraphed sandworm attacks. The scene includes an atmospheric sky shader, distant dunes, procedural sand and rock textures, animated wind-blown sand, short worm pop-ups with dust, and cinematic post-processing.
+A first-person Three.js game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, and dodge telegraphed sandworm attacks. The scene includes an atmospheric sky shader, simplex-noise dunes, procedural sand and rock textures, animated wind-blown sand, short worm pop-ups with dust, physics-driven debris, and cinematic post-processing.
 
 ## Run
 
@@ -21,14 +21,18 @@ Open the local address printed by the server. The server uses Node's built-in HT
 - **Space** — dodge in the current movement direction, or forward if standing still
 - **Esc** — release the pointer and pause
 
-A sandworm marks its strike area with a pulsing ring and a directional distance readout. Its body matches the warning ring's width and ends in a narrow mouth with inward-pointing teeth. Move outside the ring or dodge as the worm makes its short pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter.
+A sandworm marks its strike area with a pulsing ring and a directional distance readout. Its body matches the warning ring's width and ends in a narrow mouth with inward-pointing teeth. Move outside the ring or dodge as the worm makes its short pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter. Each impact also releases a bounded pool of Cannon-es debris that falls and collides with the ground.
+
+The optional performance monitor in the upper-left shows FPS and frame time; click it to cycle panels. The cinematic pipeline uses ambient occlusion, depth of field, bloom, film grain, vignette, color grading, and ACES tone mapping.
 
 ## Project layout
 
-- `server.js` — small static server, limited to the game and pinned Three.js package
+- `server.js` — small static server, limited to the game and pinned browser modules
 - `src/main.js` — renderer, player controls, game loop, and attack scheduling
-- `src/terrain.js` — deterministic procedural dunes, distant terrain, and rock geometry
-- `src/textures.js` — generated sand and rock textures
+- `src/post-processing.js` — advanced cinematic effects and tone mapping
+- `src/physics.js` — pooled Cannon-es impact debris
+- `src/terrain.js` — deterministic simplex-noise dunes, distant terrain, and rock geometry
+- `src/textures.js` — generated simplex-noise sand and rock textures
 - `src/worm.js` — warning markers, short sandworm pop-ups, and dust animation
 - `src/game-logic.js` — small pure movement and collision helpers
 - `test/` — Node built-in tests
@@ -39,4 +43,4 @@ A sandworm marks its strike area with a pulsing ring and a directional distance 
 npm test
 ```
 
-The only runtime dependency is **three@0.180.0**, pinned exactly in `package.json` and `package-lock.json`. Install scripts are disabled during setup. This iteration is designed for desktop browsers; touch controls, audio, saving, and multiplayer are not included.
+Runtime dependencies are pinned exactly in `package.json` and `package-lock.json`: **three@0.180.0**, **postprocessing@6.39.6**, **simplex-noise@4.0.3**, **cannon-es@0.20.0**, and **stats.js@0.17.0**. Install scripts are disabled during setup. No external textures, HDRIs, or models are required. This iteration is designed for desktop browsers; touch controls, audio, saving, and multiplayer are not included.

@@ -1,7 +1,11 @@
 import * as THREE from 'three';
+import { createNoise2D } from 'simplex-noise';
 
 export const WORLD_SIZE = 520;
 export const PLAY_AREA = 220;
+
+const duneNoise = createNoise2D(seededRandom(1184));
+const detailNoise = createNoise2D(seededRandom(991));
 
 function hash(x, y) {
   const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -33,7 +37,11 @@ export function heightAt(x, z) {
     + Math.cos(z * 0.011) * 4;
   const smallDunes = Math.sin(x * 0.11 + Math.sin(z * 0.035) * 2) * 0.65
     + Math.cos(z * 0.13 + x * 0.025) * 0.45;
-  return broadDunes + smallDunes + (valueNoise(x * 0.045, z * 0.045) - 0.5) * 2.2;
+  const simplexDunes = duneNoise(x * 0.018, z * 0.018) * 2.8
+    + duneNoise(x * 0.045 + 17, z * 0.045 - 11) * 0.9;
+  const surfaceDetail = detailNoise(x * 0.22, z * 0.22) * 0.16;
+  return broadDunes + smallDunes + simplexDunes + surfaceDetail
+    + (valueNoise(x * 0.045, z * 0.045) - 0.5) * 2.2;
 }
 
 export function createTerrain(textures = {}) {
@@ -83,7 +91,8 @@ export function createDistantTerrain() {
     const blend = THREE.MathUtils.smoothstep(distance, 220, 650);
     const farHeight = Math.sin(x * 0.008) * 10
       + Math.cos(z * 0.01) * 12
-      + Math.sin((x - z) * 0.005) * 16 + 6;
+      + Math.sin((x - z) * 0.005) * 16 + 6
+      + duneNoise(x * 0.006, z * 0.006) * 8;
     const height = THREE.MathUtils.lerp(heightAt(x, z) - 0.7, farHeight, blend);
     positions.setY(index, height);
     const color = low.clone().lerp(high, THREE.MathUtils.clamp((height + 15) / 45, 0, 1));

@@ -1,5 +1,5 @@
 // Runs on the local development machine as the agent account.
-// Serves the game and its pinned Three.js module without a framework.
+// Serves the game and its pinned browser modules without a framework.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -15,10 +15,18 @@ const mimeTypes = {
   '.svg': 'image/svg+xml',
 };
 
+const publicPackageFiles = new Set([
+  '/node_modules/postprocessing/build/index.js',
+  '/node_modules/cannon-es/dist/cannon-es.js',
+  '/node_modules/simplex-noise/dist/esm/simplex-noise.js',
+  '/node_modules/stats.js/src/Stats.js',
+]);
+
 function isPublicPath(pathname) {
   if (pathname === '/' || pathname === '/index.html' || pathname === '/styles.css') return true;
   if (pathname.startsWith('/src/')) return true;
-  return pathname.startsWith('/node_modules/three/');
+  if (pathname.startsWith('/node_modules/three/')) return true;
+  return publicPackageFiles.has(pathname);
 }
 
 const server = createServer(async (request, response) => {

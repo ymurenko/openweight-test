@@ -1,5 +1,9 @@
 import * as THREE from 'three';
+import { createNoise2D } from 'simplex-noise';
 import { seededRandom } from './terrain.js';
+
+const sandNoise = createNoise2D(seededRandom(7331));
+const rockNoise = createNoise2D(seededRandom(5519));
 
 function makeTexture(canvas, colorSpace = THREE.SRGBColorSpace) {
   const texture = new THREE.CanvasTexture(canvas);
@@ -34,7 +38,9 @@ export function createSandTexture() {
       const offset = (y * canvas.width + x) * 4;
       const ripple = Math.sin(y * 0.32 + Math.sin(x * 0.045) * 2) * 0.5 + 0.5;
       const grain = (random() - 0.5) * 22;
-      const value = ripple * 18 + grain;
+      const clouds = sandNoise(x * 0.025, y * 0.025) * 12
+        + sandNoise(x * 0.09 + 31, y * 0.09 - 17) * 5;
+      const value = ripple * 18 + grain + clouds;
       image.data[offset] = clampByte(225 + value);
       image.data[offset + 1] = clampByte(211 + value);
       image.data[offset + 2] = clampByte(185 + value);
@@ -62,9 +68,12 @@ export function createRockTexture() {
       const offset = (y * canvas.width + x) * 4;
       const grain = (random() - 0.5) * 70;
       const vein = Math.sin(x * 0.08 + y * 0.03) * 12;
-      image.data[offset] = clampByte(135 + grain + vein);
-      image.data[offset + 1] = clampByte(115 + grain + vein);
-      image.data[offset + 2] = clampByte(95 + grain + vein);
+      const mineral = rockNoise(x * 0.045, y * 0.045) * 24
+        + rockNoise(x * 0.14 + 13, y * 0.14 - 7) * 8;
+      const value = grain + vein + mineral;
+      image.data[offset] = clampByte(135 + value);
+      image.data[offset + 1] = clampByte(115 + value);
+      image.data[offset + 2] = clampByte(95 + value);
       image.data[offset + 3] = 255;
     }
   }
