@@ -56,6 +56,36 @@ test('distant terrain does not overlap the playable sand surface', () => {
   }
 });
 
+test('distant terrain aligns with playable terrain along shared edges', () => {
+  const terrain = createTerrain();
+  const distantTerrain = createDistantTerrain();
+  const raycaster = new THREE.Raycaster();
+  const half = WORLD_SIZE / 2;
+  try {
+    for (const side of ['north', 'south', 'east', 'west']) {
+      for (let index = 0; index < 17; index += 1) {
+        const offset = -half + (index + 0.37) * (WORLD_SIZE / 17);
+        const x = side === 'north' || side === 'south'
+          ? offset
+          : side === 'east' ? half : -half;
+        const z = side === 'north' ? -half
+          : side === 'south' ? half : offset;
+        raycaster.set(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
+        const nearHit = raycaster.intersectObject(terrain, false)[0];
+        const farHit = raycaster.intersectObject(distantTerrain, false)[0];
+        assert.ok(nearHit && farHit, `expected both meshes at ${side} edge`);
+        assert.ok(Math.abs(nearHit.point.y - farHit.point.y) < 1e-4,
+          `seam mismatch at ${side} edge ${offset}: ${nearHit.point.y} vs ${farHit.point.y}`);
+      }
+    }
+  } finally {
+    terrain.geometry.dispose();
+    terrain.material.dispose();
+    distantTerrain.geometry.dispose();
+    distantTerrain.material.dispose();
+  }
+});
+
 test('arroyos carve shallow winding channels with soft edges', () => {
   assert.ok(arroyoDepthAt(48, 0) > 1.5);
   assert.equal(arroyoDepthAt(55, 0), 0);

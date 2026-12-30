@@ -114,5 +114,12 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review; no browser is installed in this environment.
 
+### M2 terrain seam follow-up — 2026-12-30
+
+- Matched every detailed playable-terrain vertex along the distant ring's cutout edges, eliminating coarse-edge interpolation that caused visible clipping.
+- **[tested]** Seam raycasts on all four edges found a maximum discrepancy below 0.00001 units; `npm test`: 27 passed, 0 failed, including the new shared-edge regression.
+- **[tested]** Syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review; no browser is installed in this environment.
+
 - No external textures, HDRIs, or models were required for M1 or M2.
 - Any external asset added later requires a separate license and safety review.

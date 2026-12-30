@@ -162,7 +162,11 @@ export function createDistantTerrain() {
   for (let index = 0; index <= segmentCount; index += 1) {
     coordinates.push(-outerHalf + index * step);
   }
-  coordinates.push(-innerHalf, innerHalf);
+  // Match every detailed terrain vertex along the cutout edges. Coarse
+  // interpolation here would otherwise crack or clip against the near mesh.
+  for (let index = 0; index <= TERRAIN_SEGMENTS; index += 1) {
+    coordinates.push(-innerHalf + index * TERRAIN_STEP);
+  }
   coordinates.sort((first, second) => first - second);
   const uniqueCoordinates = coordinates.filter((value, index) => index === 0
     || Math.abs(value - coordinates[index - 1]) > 1e-6);
