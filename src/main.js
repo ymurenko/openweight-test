@@ -5,6 +5,13 @@ import { createPostProcessing } from './post-processing.js';
 import { createEnvironment } from './environment.js';
 import { createCrashedHarvester, loadHarvesterModel } from './harvester.js';
 import { createMountainRange } from './mountains.js';
+import {
+  flightControlsFromKeys,
+  loadOrnithopterModel,
+  ORNITHOPTER_ENTER_RADIUS,
+  ORNITHOPTER_LENGTH,
+  OrnithopterVehicle,
+} from './ornithopter.js';
 import { DebrisField } from './physics.js';
 import {
   attackHasLineOfSight,
@@ -41,6 +48,8 @@ const healthFill = document.querySelector('#health-fill');
 const healthValue = document.querySelector('#health-value');
 const attackCountLabel = document.querySelector('#attack-count');
 const jumpLabel = document.querySelector('#jump-label');
+const abilityKey = document.querySelector('#ability-key');
+const abilityDescription = document.querySelector('#ability-description');
 const threatLabel = document.querySelector('#threat');
 const messageLabel = document.querySelector('#message');
 const loadingLabel = document.querySelector('#loading');
@@ -48,10 +57,12 @@ const damageFlash = document.querySelector('#damage-flash');
 
 let sandwormModel;
 let harvesterModel;
+let ornithopterAsset;
 try {
-  [sandwormModel, harvesterModel] = await Promise.all([
+  [sandwormModel, harvesterModel, ornithopterAsset] = await Promise.all([
     loadSandwormModel(),
     loadHarvesterModel(),
+    loadOrnithopterModel(),
   ]);
 } catch (error) {
   loadingLabel.textContent = 'DESERT MODEL FAILED TO LOAD';
@@ -119,6 +130,11 @@ const rockColliders = environment.userData.rockColliders;
 const harvester = createCrashedHarvester(harvesterModel);
 scene.add(harvester.group);
 rockColliders.push(...harvester.colliders);
+const ornithopter = new OrnithopterVehicle(ornithopterAsset, { heightAt });
+scene.add(ornithopter.group);
+// The parked aircraft is solid to the walker, but is not added to the attack
+// occluders so the existing sandworm line-of-sight behavior stays unchanged.
+const movementColliders = [...rockColliders, ornithopter.collider];
 const debris = new DebrisField(scene);
 
 const composer = createPostProcessing(renderer, scene, camera);
@@ -182,6 +198,7 @@ let yaw = 0;
 let pitch = 0;
 let started = false;
 let paused = false;
+let inOrnithopter = false;
 let gameOver = false;
 let pointerLocked = false;
 let attackTimer = 6;
@@ -197,7 +214,25 @@ function updateHud() {
   healthFill.style.width = `${player.health}%`;
   healthFill.style.background = player.health < 35 ? '#e66f4e' : '#e3bd82';
   attackCountLabel.textContent = survivedAttacks;
-  jumpLabel.textContent = player.grounded ? 'JUMP READY' : 'AIRBORNE';
+  const nearOrnithopter = !inOrnithopter && ornithopter.mode === 'parked'
+    && horizontalDistance(player.position, ornithopter.position) <= ORNITHOPTER_ENTER_RADIUS;
+  if (inOrnithopter) {
+    abilityKey.textContent = ornithopter.mode === 'flying' ? 'WASD' : 'AUTO';
+    jumpLabel.textContent = ornithopter.mode === 'takeoff'
+      ? 'TAKEOFF'
+      : ornithopter.mode === 'landing' ? 'LANDING' : 'ORNITHOPTER IN FLIGHT';
+    abilityDescription.textContent = ornithopter.mode === 'flying'
+      ? 'Space / Shift climb or descend · E to land'
+      : 'Following the supplied flight animation';
+  } else if (nearOrnithopter) {
+    abilityKey.textContent = 'E';
+    jumpLabel.textContent = 'ENTER ORNITHOPTER';
+    abilityDescription.textContent = 'Take off and fly over the dunes';
+  } else {
+    abilityKey.textContent = 'SPACE';
+    jumpLabel.textContent = player.grounded ? 'JUMP READY' : 'AIRBORNE';
+    abilityDescription.textContent = 'Jump onto rocks and cross the dunes';
+  }
 }
 
 function showMessage(text, duration = 2) {
@@ -213,6 +248,9 @@ function clearAttacks() {
 function resetGame() {
   clearAttacks();
   debris.clear();
+  inOrnithopter = false;
+  ornithopter.reset();
+  if (!movementColliders.includes(ornithopter.collider)) movementColliders.push(ornithopter.collider);
   player.position.set(0, heightAt(0, 18), 18);
   player.health = 100;
   player.verticalVelocity = 0;
@@ -249,6 +287,7 @@ function startGame() {
 
 function endGame() {
   started = false;
+  inOrnithopter = false;
   gameOver = true;
   paused = false;
   keys.clear();
@@ -261,8 +300,37 @@ function endGame() {
   document.exitPointerLock?.();
 }
 
+function enterOrnithopter() {
+  if (!started || paused || inOrnithopter || ornithopter.mode !== 'parked') return;
+  if (horizontalDistance(player.position, ornithopter.position) > ORNITHOPTER_ENTER_RADIUS) return;
+  if (!ornithopter.enter()) return;
+  inOrnithopter = true;
+  const colliderIndex = movementColliders.indexOf(ornithopter.collider);
+  if (colliderIndex >= 0) movementColliders.splice(colliderIndex, 1);
+  keys.clear();
+  player.verticalVelocity = 0;
+  player.grounded = false;
+  showMessage('TAKEOFF — THE ORNITHOPTER IS RISING', 2.5);
+}
+
+function exitOrnithopter() {
+  inOrnithopter = false;
+  const forward = ornithopter.forwardVector();
+  player.position.copy(ornithopter.position).addScaledVector(
+    forward, -(ORNITHOPTER_LENGTH * 0.65 + 2),
+  );
+  player.position.y = heightAt(player.position.x, player.position.z);
+  player.verticalVelocity = 0;
+  player.grounded = true;
+  yaw = ornithopter.yaw - Math.PI / 2;
+  pitch = 0;
+  keys.clear();
+  if (!movementColliders.includes(ornithopter.collider)) movementColliders.push(ornithopter.collider);
+  showMessage('ORNITHOPTER LANDED — WALK ALONGSIDE IT AND PRESS E TO FLY AGAIN', 3);
+}
+
 function tryJump() {
-  if (!started || paused) return;
+  if (!started || paused || inOrnithopter) return;
   if (jumpPlayer(player)) showMessage('JUMP', 0.5);
 }
 
@@ -332,7 +400,41 @@ function updateAttacks(dt) {
   threatLabel.classList.toggle('active', Boolean(warningAttack));
 }
 
+function updateOrnithopterCamera(dt) {
+  const forward = ornithopter.forwardVector();
+  const desired = ornithopter.position.clone().addScaledVector(forward, -24);
+  desired.y += 8;
+  desired.y = Math.max(desired.y, heightAt(desired.x, desired.z) + 2);
+  camera.position.lerp(desired, 1 - Math.exp(-dt * 4));
+  const target = ornithopter.position.clone().addScaledVector(forward, 5);
+  target.y += 3;
+  camera.lookAt(target);
+  if (cameraShake > 0) {
+    camera.position.x += Math.sin(ambientTime * 73) * cameraShake * 0.18;
+    camera.position.y += Math.cos(ambientTime * 91) * cameraShake * 0.12;
+    camera.position.z += Math.sin(ambientTime * 67) * cameraShake * 0.18;
+    camera.rotation.z += Math.sin(ambientTime * 60) * cameraShake * 0.015;
+    cameraShake = Math.max(0, cameraShake - dt);
+  }
+}
+
 function updatePlayer(dt) {
+  if (inOrnithopter) {
+    yaw = ornithopter.yaw - Math.PI / 2;
+    const event = ornithopter.update(dt, flightControlsFromKeys(keys));
+    player.position.copy(ornithopter.position);
+    if (event === 'took-off') showMessage('AIRBORNE — W/S THRUST · A/D TURN · SPACE/SHIFT ALTITUDE', 3);
+    if (event === 'landing') showMessage('LOW ALTITUDE — LANDING', 2);
+    if (event === 'landed') {
+      exitOrnithopter();
+      updateHud();
+      return;
+    }
+    updateOrnithopterCamera(dt);
+    updateHud();
+    return;
+  }
+
   const direction = movementDirection(keys, yaw);
   const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 11 : 6.5;
   const moving = direction.x !== 0 || direction.z !== 0;
@@ -340,7 +442,7 @@ function updatePlayer(dt) {
     dt,
     direction,
     speed,
-    colliders: rockColliders,
+    colliders: movementColliders,
     heightAt,
     playArea: PLAY_AREA,
   });
@@ -421,11 +523,18 @@ document.addEventListener('keydown', (event) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   keys.add(event.code);
   if (event.code === 'Space' && !event.repeat) tryJump();
+  if (event.code === 'KeyE' && !event.repeat && started && !paused) {
+    if (inOrnithopter) {
+      if (ornithopter.requestLanding()) showMessage('LANDING — CONTROLS RELEASED', 2);
+    } else {
+      enterOrnithopter();
+    }
+  }
 });
 document.addEventListener('keyup', (event) => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
 document.addEventListener('mousemove', (event) => {
-  if (!pointerLocked || !started || paused) return;
+  if (!pointerLocked || !started || paused || inOrnithopter) return;
   yaw -= event.movementX * 0.002;
   pitch = clamp(pitch - event.movementY * 0.002, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
 });

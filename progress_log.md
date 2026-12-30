@@ -35,11 +35,11 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M3 — Dune-inspired environmental storytelling
 
-**Status: Sub-task 2 implemented — awaiting browser review; sub-task 3 not started**
+**Status: Sub-task 2 completed — browser review approved; sub-task 3 implemented — awaiting browser review**
 
 1. [x] Increase each playable dimension by 3x (520→1560 units; play bounds ±220→±660), with the distant terrain starting at ±780.
-2. [x] Add a crashed spice harvester as a landmark. Use the gltf inside assets/dune__spice_harvester.zip
-3. Add an ornithopter that can be flown around. Use the gltf inside assets/atreides_ornithopter_from_dune.zip. This gltf includes an animation with several steps: take off, flight, and landing. The player should be able to walk up to the ornithopter and enter it by pressing E, which will move the camera to third person and begin the take off animation. Once it is in the air, the in-flight part of the animation should play. Getting close to the ground should trigger the landing animation. The handling of the ornithopter should be similar to a helicopter, but with easy handling and fly-by-wire characteristics that make it easy to handle.
+2. [x] Add a crashed spice harvester as a landmark. Use the gltf inside assets/dune__spice_harvester.zip — completed after browser approval
+3. [x] Add an ornithopter that can be flown around. Use the gltf inside assets/atreides_ornithopter_from_dune.zip. This gltf includes an animation with several steps: take off, flight, and landing. The player should be able to walk up to the ornithopter and enter it by pressing E, which will move the camera to third person and begin the take off animation. Once it is in the air, the in-flight part of the animation should play. Getting close to the ground should trigger the landing animation. The handling of the ornithopter should be similar to a helicopter, but with easy handling and fly-by-wire characteristics that make it easy to handle.
 
 ### M4 — Ground-level sand movement and impact detailing
 
@@ -202,5 +202,16 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Full `npm test`: 46 passed, 0 failed. Syntax checks and `git diff --check` passed, including dune shape, terrain-mesh alignment, and roof-route regressions.
 - **[not tested]** Browser/WebGL visual review of the dune’s shape and the final roof jump; no browser is installed in this environment.
 
-- M1 and M2 originally required no external textures, HDRIs, or models. The sandworm and harvester glTFs are separately reviewed external assets with their licenses and attribution included.
+### M3 sub-task 3 — flyable ornithopter — 2026-12-30
+
+- Marked M3 sub-task 2 completed following the user’s browser approval. Added the supplied Atreides ornithopter north of spawn with proximal **E** entry, third-person camera, takeoff, looping flight, manual landing, and automatic low-altitude landing.
+- Flight uses smooth fly-by-wire thrust, turning, climb/descent, attitude damping, terrain-following altitude limits, and play-area bounds. The parked aircraft blocks walking but is deliberately excluded from sandworm occlusion so existing attack behavior is preserved.
+- Split the source’s single 33.7917-second, 59-channel animation into boundary-sampled takeoff, flight, and landing segments without dropping joint tracks. The skinned model retains 177,791 triangles and 46 joints.
+- Offline archive triage found only the glTF, geometry buffer, textures, and license; no executable files, unsafe paths, or agent configuration. The source is licensed CC-BY-4.0 by sanchello; attribution and the original notice are included at `assets/ornithopter/license.txt`.
+- Created a 19.3 MB local derivative from the 179.1 MB unpacked source: five 1024px base-color textures, with normal and metallic-roughness maps replaced by average constant PBR factors. Geometry, skinning, and animation are preserved; no project dependency was added. Pillow 11.3.0 was used only as a temporary offline tool in `/tmp/opencode`.
+- **[tested]** Real optimized glTF parsed in Node with textures disabled: animation segments, normalization, takeoff, and vehicle creation passed. Animation-phase inspection found the blade/leg transitions in the expected takeoff and landing intervals. Synthetic flight regressions cover controls, automatic landing, manual landing, and collider finiteness.
+- **[tested]** Full `npm test`: 50 passed, 0 failed. Syntax checks and `git diff --check` passed. On isolated port 3001, the game, flight module, glTF, binary, PNG, and license routes all returned HTTP 200 with the expected content types.
+- **[not tested]** Browser/WebGL visual review of the model orientation, animation transitions, third-person camera, and flight feel; no browser is installed in this environment.
+
+- M1 and M2 originally required no external textures, HDRIs, or models. The sandworm, harvester, and ornithopter glTFs are separately reviewed external assets with their licenses and attribution included.
 - Any future external asset requires a separate license and safety review.
