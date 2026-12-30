@@ -3,6 +3,10 @@ import { createNoise2D } from 'simplex-noise';
 
 export const WORLD_SIZE = 520;
 export const PLAY_AREA = 220;
+const TERRAIN_SEGMENTS = 240;
+const TERRAIN_STEP = WORLD_SIZE / TERRAIN_SEGMENTS;
+
+let terrainHeightGrid = null;
 
 const duneNoise = createNoise2D(seededRandom(1184));
 const detailNoise = createNoise2D(seededRandom(991));
@@ -36,8 +40,8 @@ export function windDuneProfile(phase) {
   return 1 - smooth((cycle - windwardEnd) / (1 - windwardEnd));
 }
 
-// The same height function is used for the mesh, the player, and the scenery.
-export function heightAt(x, z) {
+// The raw height function is sampled at the terrain mesh vertices.
+function rawHeightAt(x, z) {
   // Wind travels along (0.8, 0.6); across is perpendicular to it.
   const along = x * 0.8 + z * 0.6;
   const across = -x * 0.6 + z * 0.8;
@@ -70,14 +74,52 @@ export function arroyoDepthAt(x, z) {
   return Math.min(2.2, west * 1.65 + north * 1.45);
 }
 
+function getTerrainHeightGrid() {
+  if (terrainHeightGrid) return terrainHeightGrid;
+  const rowSize = TERRAIN_SEGMENTS + 1;
+  terrainHeightGrid = new Float64Array(rowSize * rowSize);
+  const half = WORLD_SIZE / 2;
+  for (let row = 0; row <= TERRAIN_SEGMENTS; row += 1) {
+    const z = -half + row * TERRAIN_STEP;
+    for (let column = 0; column <= TERRAIN_SEGMENTS; column += 1) {
+      const x = -half + column * TERRAIN_STEP;
+      terrainHeightGrid[row * rowSize + column] = rawHeightAt(x, z);
+    }
+  }
+  return terrainHeightGrid;
+}
+
+// Match the rendered triangle mesh, not just the continuous noise function.
+// This keeps the player, scenery, and worm markers on the visible sand surface.
+export function heightAt(x, z) {
+  const half = WORLD_SIZE / 2;
+  if (x < -half || x > half || z < -half || z > half) return rawHeightAt(x, z);
+
+  const grid = getTerrainHeightGrid();
+  const rowSize = TERRAIN_SEGMENTS + 1;
+  const gridX = THREE.MathUtils.clamp((x + half) / TERRAIN_STEP, 0, TERRAIN_SEGMENTS);
+  const gridZ = THREE.MathUtils.clamp((z + half) / TERRAIN_STEP, 0, TERRAIN_SEGMENTS);
+  const column = Math.min(Math.floor(gridX), TERRAIN_SEGMENTS - 1);
+  const row = Math.min(Math.floor(gridZ), TERRAIN_SEGMENTS - 1);
+  const u = gridX - column;
+  const v = gridZ - row;
+  const a = grid[row * rowSize + column];
+  const b = grid[(row + 1) * rowSize + column];
+  const c = grid[(row + 1) * rowSize + column + 1];
+  const d = grid[row * rowSize + column + 1];
+
+  if (u + v <= 1) return a + (d - a) * u + (b - a) * v;
+  return b * (1 - u) + c * (u + v - 1) + d * (1 - v);
+}
+
 export function createTerrain(textures = {}) {
   // Extra near-field resolution keeps the slip faces and small dunes readable.
-  const geometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 240, 240);
+  const geometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS);
   geometry.rotateX(-Math.PI / 2);
   const positions = geometry.attributes.position;
 
   for (let index = 0; index < positions.count; index += 1) {
-    positions.setY(index, heightAt(positions.getX(index), positions.getZ(index)));
+    positions.setY(index, rawHeightAt(positions.getX(index), positions.getZ(index)));
   }
   geometry.computeVertexNormals();
 
@@ -145,19 +187,27 @@ export function createDistantTerrain() {
   return terrain;
 }
 
-export function createRockGeometry() {
-  const geometry = new THREE.IcosahedronGeometry(1, 2);
+export function createRockGeometry(variant = 0) {
+  const type = variant % 3;
+  const geometry = type === 1
+    ? new THREE.DodecahedronGeometry(1, 0)
+    : type === 2
+      ? new THREE.CylinderGeometry(0.55, 1, 1.8, 5, 1, false)
+      : new THREE.IcosahedronGeometry(1, 1);
   const positions = geometry.attributes.position;
   for (let index = 0; index < positions.count; index += 1) {
     const x = positions.getX(index);
     const y = positions.getY(index);
     const z = positions.getZ(index);
     const distortion = 1
-      + Math.sin(x * 12.7 + y * 17.3 + z * 9.1) * 0.12
-      + Math.sin(x * 31.1 - z * 23.7) * 0.05;
-    positions.setXYZ(index, x * distortion, y * distortion, z * distortion);
+      + Math.sin(x * 12.7 + y * 17.3 + z * 9.1) * 0.16
+      + Math.sin(x * 31.1 - z * 23.7) * 0.07;
+    const slab = type === 1 ? 0.62 : 1;
+    positions.setXYZ(index, x * distortion, y * distortion * slab, z * distortion);
   }
   geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.name = ['angular-boulder', 'flattened-slab', 'tapered-shard'][type];
   return geometry;
 }
 

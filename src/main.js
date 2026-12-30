@@ -4,7 +4,14 @@ import Stats from 'stats.js';
 import { createPostProcessing } from './post-processing.js';
 import { createEnvironment } from './environment.js';
 import { DebrisField } from './physics.js';
-import { attackHitsPlayer, clamp, horizontalDistance, movementDirection } from './game-logic.js';
+import {
+  attackHitsPlayer,
+  clamp,
+  horizontalDistance,
+  jumpPlayer,
+  movementDirection,
+  updatePlayerMotion,
+} from './game-logic.js';
 import {
   createDistantTerrain,
   createTerrain,
@@ -24,7 +31,7 @@ const hud = document.querySelector('#hud');
 const healthFill = document.querySelector('#health-fill');
 const healthValue = document.querySelector('#health-value');
 const attackCountLabel = document.querySelector('#attack-count');
-const dodgeLabel = document.querySelector('#dodge-label');
+const jumpLabel = document.querySelector('#jump-label');
 const threatLabel = document.querySelector('#threat');
 const messageLabel = document.querySelector('#message');
 const loadingLabel = document.querySelector('#loading');
@@ -84,7 +91,9 @@ function createSkybox() {
 createSkybox();
 scene.add(createDistantTerrain());
 scene.add(createTerrain(createSandTexture()));
-scene.add(createEnvironment());
+const environment = createEnvironment();
+scene.add(environment);
+const rockColliders = environment.userData.rockColliders;
 const debris = new DebrisField(scene);
 
 const composer = createPostProcessing(renderer, scene, camera);
@@ -139,10 +148,8 @@ sandField.add(streaks);
 const player = {
   position: new THREE.Vector3(0, heightAt(0, 18), 18),
   health: 100,
-  dodgeTime: 0,
-  dodgeCooldown: 0,
-  invulnerable: 0,
-  dodgeDirection: new THREE.Vector3(),
+  verticalVelocity: 0,
+  grounded: true,
 };
 const keys = new Set();
 const attacks = [];
@@ -165,7 +172,7 @@ function updateHud() {
   healthFill.style.width = `${player.health}%`;
   healthFill.style.background = player.health < 35 ? '#e66f4e' : '#e3bd82';
   attackCountLabel.textContent = survivedAttacks;
-  dodgeLabel.textContent = player.dodgeCooldown > 0 ? `DODGE ${player.dodgeCooldown.toFixed(1)}s` : 'DODGE READY';
+  jumpLabel.textContent = player.grounded ? 'JUMP READY' : 'AIRBORNE';
 }
 
 function showMessage(text, duration = 2) {
@@ -183,9 +190,8 @@ function resetGame() {
   debris.clear();
   player.position.set(0, heightAt(0, 18), 18);
   player.health = 100;
-  player.dodgeTime = 0;
-  player.dodgeCooldown = 0;
-  player.invulnerable = 0;
+  player.verticalVelocity = 0;
+  player.grounded = true;
   yaw = 0;
   pitch = 0;
   attackTimer = 6;
@@ -230,18 +236,9 @@ function endGame() {
   document.exitPointerLock?.();
 }
 
-function tryDodge() {
-  if (!started || paused || player.dodgeCooldown > 0 || player.dodgeTime > 0) return;
-  const direction = movementDirection(keys, yaw);
-  if (direction.x === 0 && direction.z === 0) {
-    direction.x = -Math.sin(yaw);
-    direction.z = -Math.cos(yaw);
-  }
-  player.dodgeDirection.set(direction.x, 0, direction.z);
-  player.dodgeTime = 0.24;
-  player.dodgeCooldown = 1.15;
-  player.invulnerable = 0.38;
-  showMessage('DODGE', 0.7);
+function tryJump() {
+  if (!started || paused) return;
+  if (jumpPlayer(player)) showMessage('JUMP', 0.5);
 }
 
 function spawnAttack() {
@@ -252,7 +249,6 @@ function spawnAttack() {
 }
 
 function damagePlayer(amount) {
-  if (player.invulnerable > 0) return;
   player.health = Math.max(0, player.health - amount);
   damageFlashTimer = 0.5;
   cameraShake = Math.max(cameraShake, 0.35);
@@ -288,11 +284,11 @@ function updateAttacks(dt) {
       debris.spawn(attack.visual.target);
       const distance = horizontalDistance(player.position, attack.target);
       cameraShake = Math.max(cameraShake, distance < 20 ? 0.28 : 0.08);
-      if (attackHitsPlayer(player.position, attack.target, ATTACK_RADIUS, player.invulnerable > 0)) {
+      if (attackHitsPlayer(player.position, attack.target, ATTACK_RADIUS)) {
         damagePlayer(34);
       } else {
         survivedAttacks += 1;
-        showMessage('DODGED — THE WORM PASSES', 2);
+        showMessage('SURVIVED — THE WORM PASSES', 2);
         updateHud();
       }
     }
@@ -310,25 +306,19 @@ function updateAttacks(dt) {
 }
 
 function updatePlayer(dt) {
-  player.dodgeTime = Math.max(0, player.dodgeTime - dt);
-  player.dodgeCooldown = Math.max(0, player.dodgeCooldown - dt);
-  player.invulnerable = Math.max(0, player.invulnerable - dt);
-
   const direction = movementDirection(keys, yaw);
-  let speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 11 : 6.5;
-  if (player.dodgeTime > 0) {
-    direction.x = player.dodgeDirection.x;
-    direction.z = player.dodgeDirection.z;
-    speed = 20;
-  }
+  const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 11 : 6.5;
   const moving = direction.x !== 0 || direction.z !== 0;
-  if (moving) {
-    player.position.x = clamp(player.position.x + direction.x * speed * dt, -PLAY_AREA, PLAY_AREA);
-    player.position.z = clamp(player.position.z + direction.z * speed * dt, -PLAY_AREA, PLAY_AREA);
-    walkTime += dt * (player.dodgeTime > 0 ? 18 : speed);
-  }
-  player.position.y = heightAt(player.position.x, player.position.z);
-  const bob = moving ? Math.sin(walkTime) * 0.045 : 0;
+  updatePlayerMotion(player, {
+    dt,
+    direction,
+    speed,
+    colliders: rockColliders,
+    heightAt,
+    playArea: PLAY_AREA,
+  });
+  if (moving && player.grounded) walkTime += dt * speed;
+  const bob = moving && player.grounded ? Math.sin(walkTime) * 0.045 : 0;
   camera.position.set(player.position.x, player.position.y + 1.7 + bob, player.position.z);
   camera.rotation.x = pitch;
   camera.rotation.y = yaw;
@@ -382,7 +372,7 @@ function updateAmbient(dt) {
   }
   streakAttribute.needsUpdate = true;
 
-  sandField.position.set(player.position.x, player.position.y - 1.7, player.position.z);
+  sandField.position.set(player.position.x, heightAt(player.position.x, player.position.z) - 1.7, player.position.z);
   sunLight.position.set(player.position.x - 45, player.position.y + 70, player.position.z + 25);
   sunLight.target.position.set(player.position.x, player.position.y, player.position.z);
   sunLight.target.updateMatrixWorld();
@@ -403,7 +393,7 @@ function updateAmbient(dt) {
 document.addEventListener('keydown', (event) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   keys.add(event.code);
-  if (event.code === 'Space' && !event.repeat) tryDodge();
+  if (event.code === 'Space' && !event.repeat) tryJump();
 });
 document.addEventListener('keyup', (event) => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());

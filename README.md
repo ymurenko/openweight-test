@@ -1,6 +1,6 @@
 # Arrakis — Desert Walk
 
-A first-person Three.js game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, and dodge telegraphed sandworm attacks. The scene includes an atmospheric sky shader, wind-shaped simplex dunes, carved arroyos, clustered rocks and stratified formations, dry branching vegetation, procedural sand and rock textures, animated wind-blown sand, continuous articulated worm pop-ups with dust, physics-driven debris, and cinematic post-processing.
+A first-person Three.js game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, jump, and evade telegraphed sandworm attacks. The scene includes an atmospheric sky shader, wind-shaped simplex dunes, carved arroyos, varied angular rock clusters and natural landmarks, procedural sand and rock textures, animated wind-blown sand, continuous articulated worm pop-ups with dust, physics-driven debris, and cinematic post-processing. Terrain and rocks support collision, and Space jumps onto rock surfaces.
 
 ## Run
 
@@ -18,10 +18,10 @@ Open the local address printed by the server. The server uses Node's built-in HT
 - **WASD / arrow keys** — walk
 - **Mouse** — look around (click the game to capture the pointer)
 - **Shift** — sprint
-- **Space** — dodge in the current movement direction, or forward if standing still
+- **Space** — jump when grounded; land on terrain or rock surfaces
 - **Esc** — release the pointer and pause
 
-A sandworm marks its strike area with a pulsing ring and a directional distance readout. Its continuous, tapered body has procedural surface detail, articulated movement, and a wide, static conical mouth opening—90% of the top body width—lined with four layers of thin inward-pointing teeth. Move outside the ring or dodge as the worm makes its pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter. Each impact also releases a bounded pool of Cannon-es debris that falls and collides with the ground.
+A sandworm marks its strike area with a pulsing ring and a directional distance readout. Its continuous, tapered body has procedural surface detail, articulated movement, and a wide, static conical mouth opening—90% of the top body width—lined with four layers of thin inward-pointing teeth. Move outside the ring as the worm makes its pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter. Each impact also releases a bounded pool of Cannon-es debris that falls and collides with the ground.
 
 The optional performance monitor in the upper-left shows FPS and frame time; click it to cycle panels. The cinematic pipeline uses ambient occlusion, depth of field, bloom, film grain, vignette, color grading, and ACES tone mapping.
 
@@ -31,11 +31,11 @@ The optional performance monitor in the upper-left shows FPS and frame time; cli
 - `src/main.js` — renderer, player controls, game loop, and attack scheduling
 - `src/post-processing.js` — advanced cinematic effects and tone mapping
 - `src/physics.js` — pooled Cannon-es impact debris
-- `src/terrain.js` — deterministic simplex-noise dunes, arroyos, distant terrain, and rock geometry
-- `src/environment.js` — deterministic instanced rock clusters, buried rocks, stratified formations, landmarks, and dry vegetation
+- `src/terrain.js` — deterministic simplex-noise dunes, arroyos, mesh-aligned height sampling, distant terrain, and rock geometry
+- `src/environment.js` — deterministic instanced boulders, slabs, shards, buried rocks, natural landmarks, and collision bounds
 - `src/textures.js` — generated simplex-noise sand and rock textures
 - `src/worm.js` — warning markers, short sandworm pop-ups, and dust animation
-- `src/game-logic.js` — small pure movement and collision helpers
+- `src/game-logic.js` — pure movement, terrain/rock collision, and jump helpers
 - `progress_log.md` — milestone status and verification log
 - `test/` — Node built-in tests
 

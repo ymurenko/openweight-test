@@ -19,37 +19,47 @@ function disposeEnvironment(root) {
   for (const material of materials) material.dispose();
 }
 
-test('M2 environment is deterministic, instanced, and composed', () => {
+function instanceCount(group) {
+  return group.children.reduce((total, child) => total + (child.isInstancedMesh ? child.count : 0), 0);
+}
+
+test('M2 environment has varied deterministic rocks and collision bounds', () => {
   const first = makeEnvironment();
   const second = makeEnvironment();
   try {
-    const rocks = first.getObjectByName('clustered-rocks');
-    assert.ok(rocks.isInstancedMesh);
-    assert.equal(rocks.userData.clusterCount, 12);
-    assert.ok(rocks.count >= 100);
+    const clusters = first.getObjectByName('clustered-rocks');
+    assert.equal(clusters.userData.clusterCount, 12);
+    assert.equal(clusters.children.length, 3);
+    assert.ok(instanceCount(clusters) >= 100);
+    assert.equal(new Set(clusters.children.map((mesh) => mesh.geometry.name)).size, 3);
+    for (const mesh of clusters.children) assert.ok(mesh.isInstancedMesh);
 
     const buried = first.getObjectByName('buried-rocks');
-    assert.ok(buried.isInstancedMesh);
-    assert.equal(buried.count, 44);
-
-    const formations = first.getObjectByName('stratified-formations');
-    const layers = formations.children.filter((child) => child.name.startsWith('strata-layer-'));
-    assert.equal(layers.length, 6);
-    for (const layer of layers) {
-      assert.ok(layer.isInstancedMesh);
-      assert.equal(layer.count, 7);
-    }
+    assert.equal(buried.children.length, 3);
+    assert.equal(instanceCount(buried), 44);
 
     const landmarks = first.getObjectByName('navigational-landmarks');
     assert.ok(landmarks.isInstancedMesh);
     assert.equal(landmarks.count, 3);
     assert.deepEqual(landmarks.userData.landmarkIds, ['west-sentinel', 'east-sentinel', 'north-sentinel']);
 
-    const vegetation = first.getObjectByName('dry-branching-vegetation');
-    assert.ok(vegetation.isInstancedMesh);
-    assert.ok(vegetation.count > 400);
+    assert.equal(first.getObjectByName('stratified-formations'), undefined);
+    assert.equal(first.getObjectByName('dry-branching-vegetation'), undefined);
 
-    for (const name of ['clustered-rocks', 'buried-rocks', 'dry-branching-vegetation', 'navigational-landmarks']) {
+    const colliders = first.userData.rockColliders;
+    assert.equal(colliders.length, instanceCount(clusters) + instanceCount(buried) + landmarks.count);
+    for (const collider of colliders) {
+      assert.ok(collider.minX <= collider.maxX);
+      assert.ok(collider.minY <= collider.maxY);
+      assert.ok(collider.minZ <= collider.maxZ);
+      assert.ok(Object.values(collider).every(Number.isFinite));
+    }
+
+    for (const name of [
+      'clustered-rocks-type-0', 'clustered-rocks-type-1', 'clustered-rocks-type-2',
+      'buried-rocks-type-0', 'buried-rocks-type-1', 'buried-rocks-type-2',
+      'navigational-landmarks',
+    ]) {
       const firstMesh = first.getObjectByName(name);
       const secondMesh = second.getObjectByName(name);
       assert.deepEqual(Array.from(firstMesh.instanceMatrix.array), Array.from(secondMesh.instanceMatrix.array));

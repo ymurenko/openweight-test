@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import {
   arroyoDepthAt,
   createDistantTerrain,
@@ -16,6 +17,22 @@ test('terrain height is deterministic and finite', () => {
   for (const [x, z] of [[0, 0], [18, -42], [100, 100], [-73, 21]]) {
     assert.equal(heightAt(x, z), heightAt(x, z));
     assert.ok(Number.isFinite(heightAt(x, z)));
+  }
+});
+
+test('height sampling follows the rendered terrain triangles', () => {
+  const terrain = createTerrain();
+  const raycaster = new THREE.Raycaster();
+  try {
+    for (const [x, z] of [[1.3, 2.7], [48, 0], [100, 100]]) {
+      raycaster.set(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0));
+      const hit = raycaster.intersectObject(terrain, false)[0];
+      assert.ok(hit, `expected terrain hit at ${x}, ${z}`);
+      assert.ok(Math.abs(heightAt(x, z) - hit.point.y) < 1e-5);
+    }
+  } finally {
+    terrain.geometry.dispose();
+    terrain.material.dispose();
   }
 });
 

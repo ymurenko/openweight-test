@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attackHitsPlayer, clamp, horizontalDistance, movementDirection } from '../src/game-logic.js';
+import {
+  attackHitsPlayer,
+  clamp,
+  horizontalDistance,
+  jumpPlayer,
+  movementDirection,
+  updatePlayerMotion,
+} from '../src/game-logic.js';
 
 test('movement is relative to the view direction', () => {
   assert.deepEqual(movementDirection(new Set(['KeyW']), 0), { x: 0, z: -1 });
@@ -13,17 +20,69 @@ test('movement stops when no direction keys are pressed', () => {
   assert.deepEqual(movementDirection(new Set(), 1.2), { x: 0, z: 0 });
 });
 
-test('attack collision uses horizontal distance and respects dodge invulnerability', () => {
+test('attack collision uses horizontal distance', () => {
   const player = { x: 0, z: 0 };
   const target = { x: 3, z: 4 };
   assert.equal(horizontalDistance(player, target), 5);
   assert.equal(attackHitsPlayer(player, target, 5), true);
   assert.equal(attackHitsPlayer(player, target, 4.9), false);
-  assert.equal(attackHitsPlayer(player, target, 5, true), false);
 });
 
 test('clamp keeps the player inside the play area', () => {
   assert.equal(clamp(-120, -102, 102), -102);
   assert.equal(clamp(120, -102, 102), 102);
   assert.equal(clamp(12, -102, 102), 12);
+});
+
+test('terrain collision lands a falling player on the sand', () => {
+  const player = { position: { x: 0, y: 1, z: 0 }, verticalVelocity: -10, grounded: false };
+  updatePlayerMotion(player, {
+    dt: 0.1,
+    direction: { x: 0, z: 0 },
+    speed: 0,
+    colliders: [],
+    heightAt: () => 0,
+  });
+  assert.equal(player.position.y, 0);
+  assert.equal(player.verticalVelocity, 0);
+  assert.equal(player.grounded, true);
+});
+
+test('rock collision blocks horizontal movement', () => {
+  const player = { position: { x: 0, y: 0, z: 0 }, verticalVelocity: 0, grounded: true };
+  const rock = { minX: 1, maxX: 3, minY: 0, maxY: 1, minZ: -1, maxZ: 1 };
+  updatePlayerMotion(player, {
+    dt: 0.1,
+    direction: { x: 1, z: 0 },
+    speed: 10,
+    colliders: [rock],
+    heightAt: () => 0,
+  });
+  assert.ok(player.position.x < rock.minX);
+  assert.equal(player.position.y, 0);
+});
+
+test('jump can land on a rock but cannot be repeated in midair', () => {
+  const player = { position: { x: 0, y: 0, z: 0 }, verticalVelocity: 0, grounded: true };
+  const rock = { minX: 1, maxX: 3, minY: 0, maxY: 1, minZ: -1, maxZ: 1 };
+  assert.equal(jumpPlayer(player), true);
+  assert.equal(jumpPlayer(player), false);
+  let landed = false;
+  for (let frame = 0; frame < 180; frame += 1) {
+    const direction = player.position.x < 1.5 ? { x: 1, z: 0 } : { x: 0, z: 0 };
+    updatePlayerMotion(player, {
+      dt: 1 / 60,
+      direction,
+      speed: 4,
+      colliders: [rock],
+      heightAt: () => 0,
+    });
+    if (player.grounded && player.position.y >= 0.99) {
+      landed = true;
+      break;
+    }
+  }
+  assert.equal(landed, true);
+  assert.equal(player.position.y, 1);
+  assert.equal(player.verticalVelocity, 0);
 });

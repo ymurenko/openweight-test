@@ -23,12 +23,14 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 - [x] Warning ring, attack timing, hit detection, debris hooks, and cleanup are preserved.
 - [x] Browser visual review of the M1 wide static mouth — approved by the user.
 
-### M2 — Composed environment and ecosystem detail
+### M2 — Composed environment and rock traversal
 
-**Status: Implemented — awaiting M2 browser test**
+**Status: Revision implemented — awaiting M2 browser test**
 
 - Cluster rocks and outcrops instead of scattering them uniformly.
-- Add stratified formations, buried rocks, arroyos, dry branching vegetation, and navigational landmarks.
+- Use three angular rock types: boulders, flattened slabs, and tapered shards, plus buried rocks, arroyos, and natural rock landmarks.
+- Remove dry vegetation and layered stratified formations after browser feedback.
+- Add terrain and rock collision, with a grounded jump replacing dodge so the player can land on rocks.
 - Keep repeated geometry instanced and deterministic.
 
 ### M3 — Dune-inspired environmental storytelling
@@ -75,17 +77,18 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 M1 wide static mouth revision was approved by the user. M2 is now implemented; M3 remains blocked until the M2 browser test is completed.
 
-### M2 — 2026-12-29
+### M2 revision — 2026-12-29
 
-- Added deterministic rock clusters, partially buried rocks, six-layer stratified formations, three navigational spire landmarks, and dry branching vegetation.
-- Added two shallow winding arroyos to the shared terrain height function so the mesh, player, and scenery stay aligned.
-- Repeated environment geometry uses instanced meshes; no external assets or dependencies were added.
-- **[tested]** `npm test`: 16 passed, 0 failed.
-- **[tested]** Syntax checks for `src/main.js`, `src/terrain.js`, `src/environment.js`, `src/worm.js`, and `server.js` passed; `git diff --check` passed.
-- **[tested]** The game, environment module, and terrain module returned HTTP 200 from the local server.
-- **[not tested]** Browser/WebGL visual review of M2; no browser is installed in this environment.
+- Removed dry vegetation and layered stratified formations after the user's browser feedback.
+- Added angular boulder, flattened slab, and tapered shard geometries with deterministic instancing and collision bounds based on transformed rock vertices.
+- Retained the original cluster placement, three natural rock landmarks, and the two shallow winding arroyos.
+- Matched the shared height sampler to the rendered terrain triangles so the player, scenery, and worm markers stay aligned with visible sand.
+- Replaced dodge and its invulnerability state with grounded jumping, gravity, terrain landing, horizontal rock collision, and rock-top landing.
+- **[tested]** `npm test`: 20 passed, 0 failed, including terrain-mesh alignment, terrain landing, rock blocking, and jumping onto a rock.
+- **[tested]** Syntax checks for `src/main.js`, `src/terrain.js`, `src/environment.js`, `src/game-logic.js`, `src/worm.js`, and `server.js` passed; `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review of this revision; no browser is installed in this environment.
 
-M2 is implemented and awaiting browser review. M3 has not been started.
+M2 revision is implemented and awaiting browser review. M3 has not been started.
 
 - No external textures, HDRIs, or models were required for M1 or M2.
 - Any external asset added later requires a separate license and safety review.
