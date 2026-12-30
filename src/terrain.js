@@ -152,30 +152,64 @@ export function createTerrain(textures = {}) {
 }
 
 export function createDistantTerrain() {
-  const geometry = new THREE.PlaneGeometry(1800, 1800, 100, 100);
-  geometry.rotateX(-Math.PI / 2);
-  const positions = geometry.attributes.position;
+  // Keep the detailed playable mesh as the only surface inside its square.
+  // A regular plane would overlap it and poke through valleys between vertices.
+  const outerHalf = 900;
+  const innerHalf = WORLD_SIZE / 2;
+  const segmentCount = 100;
+  const step = (outerHalf * 2) / segmentCount;
+  const coordinates = [];
+  for (let index = 0; index <= segmentCount; index += 1) {
+    coordinates.push(-outerHalf + index * step);
+  }
+  coordinates.push(-innerHalf, innerHalf);
+  coordinates.sort((first, second) => first - second);
+  const uniqueCoordinates = coordinates.filter((value, index) => index === 0
+    || Math.abs(value - coordinates[index - 1]) > 1e-6);
+  const rowSize = uniqueCoordinates.length;
+  const positions = [];
   const colors = [];
+  const indices = [];
   const low = new THREE.Color(0x8e5944);
   const high = new THREE.Color(0xd18a5c);
 
-  for (let index = 0; index < positions.count; index += 1) {
-    const x = positions.getX(index);
-    const z = positions.getZ(index);
-    const distance = Math.hypot(x, z);
-    const blend = THREE.MathUtils.smoothstep(distance, 220, 650);
-    const farPhase = (x * 0.8 + z * 0.6) * 0.009
-      + duneNoise(x * 0.004, z * 0.004) * 2.5;
-    const farDunes = windDuneProfile(farPhase) * 22;
-    const farHeight = farDunes + Math.sin(x * 0.008) * 5
-      + Math.cos(z * 0.01) * 6 + duneNoise(x * 0.006, z * 0.006) * 5 + 4;
-    const height = THREE.MathUtils.lerp(heightAt(x, z) - 0.7, farHeight, blend);
-    positions.setY(index, height);
-    const color = low.clone().lerp(high, THREE.MathUtils.clamp((height + 15) / 45, 0, 1));
-    colors.push(color.r, color.g, color.b);
+  for (const z of uniqueCoordinates) {
+    for (const x of uniqueCoordinates) {
+      const edgeDistance = Math.max(Math.abs(x), Math.abs(z)) - innerHalf;
+      const blend = THREE.MathUtils.smoothstep(edgeDistance, 0, 390);
+      const farPhase = (x * 0.8 + z * 0.6) * 0.009
+        + duneNoise(x * 0.004, z * 0.004) * 2.5;
+      const farDunes = windDuneProfile(farPhase) * 22;
+      const farHeight = farDunes + Math.sin(x * 0.008) * 5
+        + Math.cos(z * 0.01) * 6 + duneNoise(x * 0.006, z * 0.006) * 5 + 4;
+      const height = THREE.MathUtils.lerp(heightAt(x, z), farHeight, blend);
+      positions.push(x, height, z);
+      const color = low.clone().lerp(high, THREE.MathUtils.clamp((height + 15) / 45, 0, 1));
+      colors.push(color.r, color.g, color.b);
+    }
   }
 
+  for (let row = 0; row < rowSize - 1; row += 1) {
+    const z0 = uniqueCoordinates[row];
+    const z1 = uniqueCoordinates[row + 1];
+    for (let column = 0; column < rowSize - 1; column += 1) {
+      const x0 = uniqueCoordinates[column];
+      const x1 = uniqueCoordinates[column + 1];
+      const insideX = x0 >= -innerHalf && x1 <= innerHalf;
+      const insideZ = z0 >= -innerHalf && z1 <= innerHalf;
+      if (insideX && insideZ) continue;
+      const a = row * rowSize + column;
+      const b = (row + 1) * rowSize + column;
+      const c = b + 1;
+      const d = a + 1;
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,

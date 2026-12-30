@@ -36,6 +36,26 @@ test('height sampling follows the rendered terrain triangles', () => {
   }
 });
 
+test('distant terrain does not overlap the playable sand surface', () => {
+  const terrain = createTerrain();
+  const distantTerrain = createDistantTerrain();
+  const raycaster = new THREE.Raycaster();
+  try {
+    for (const [x, z] of [[0, 0], [200, -200], [-220, 220], [PLAY_AREA, 0]]) {
+      raycaster.set(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
+      assert.equal(raycaster.intersectObject(distantTerrain, false).length, 0);
+      const hit = raycaster.intersectObject(terrain, false)[0];
+      assert.ok(hit, `expected playable terrain hit at ${x}, ${z}`);
+      assert.ok(Math.abs(heightAt(x, z) - hit.point.y) < 1e-5);
+    }
+  } finally {
+    terrain.geometry.dispose();
+    terrain.material.dispose();
+    distantTerrain.geometry.dispose();
+    distantTerrain.material.dispose();
+  }
+});
+
 test('arroyos carve shallow winding channels with soft edges', () => {
   assert.ok(arroyoDepthAt(48, 0) > 1.5);
   assert.equal(arroyoDepthAt(55, 0), 0);

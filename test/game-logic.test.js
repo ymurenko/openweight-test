@@ -48,6 +48,40 @@ test('terrain collision lands a falling player on the sand', () => {
   assert.equal(player.grounded, true);
 });
 
+test('airborne movement onto rising sand cannot clip through', () => {
+  for (const verticalVelocity of [-1, 5]) {
+    const player = { position: { x: 0, y: 1, z: 0 }, verticalVelocity, grounded: false };
+    updatePlayerMotion(player, {
+      dt: 0.1,
+      direction: { x: 1, z: 0 },
+      speed: 10,
+      colliders: [],
+      heightAt: (x) => (x > 0.5 ? 2 : 0),
+    });
+    assert.equal(player.position.y, 2);
+    assert.equal(player.verticalVelocity, 0);
+    assert.equal(player.grounded, true);
+  }
+});
+
+test('jumping remains inside the play area and lands', () => {
+  const player = { position: { x: 9, y: 0, z: 0 }, verticalVelocity: 0, grounded: true };
+  assert.equal(jumpPlayer(player), true);
+  for (let frame = 0; frame < 180; frame += 1) {
+    updatePlayerMotion(player, {
+      dt: 1 / 60,
+      direction: { x: 1, z: 0 },
+      speed: 20,
+      colliders: [],
+      heightAt: () => 0,
+      playArea: 10,
+    });
+    assert.ok(player.position.x <= 10);
+  }
+  assert.equal(player.position.y, 0);
+  assert.equal(player.grounded, true);
+});
+
 test('rock collision blocks horizontal movement', () => {
   const player = { position: { x: 0, y: 0, z: 0 }, verticalVelocity: 0, grounded: true };
   const rock = { minX: 1, maxX: 3, minY: 0, maxY: 1, minZ: -1, maxZ: 1 };

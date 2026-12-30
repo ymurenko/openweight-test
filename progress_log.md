@@ -90,5 +90,13 @@ M1 wide static mouth revision was approved by the user. M2 is now implemented; M
 
 M2 revision is implemented and awaiting browser review. M3 has not been started.
 
+### M2 collision follow-up — 2026-12-30
+
+- Removed the overlapping distant-terrain surface from the playable square by building a surrounding ring. This eliminates the untextured patches that could appear above dune valleys and leave the player without matching collision.
+- Updated airborne support resolution so movement into rising sand cannot clip through it while jumping or falling; play-area clamping remains active during jumps.
+- **[tested]** `npm test`: 23 passed, 0 failed, including distant-terrain overlap, rising-sand collision, and jump bounds regressions.
+- **[tested]** Raycast sampling found no distant-terrain hits or overlaps in the play area; a 20,000-case movement simulation found no terrain clipping or play-area escapes.
+- **[not tested]** Browser/WebGL visual review; no browser is installed in this environment.
+
 - No external textures, HDRIs, or models were required for M1 or M2.
 - Any external asset added later requires a separate license and safety review.

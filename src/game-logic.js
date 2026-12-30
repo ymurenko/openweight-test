@@ -118,17 +118,13 @@ export function updatePlayerMotion(player, {
   }
 
   let grounded = false;
-  if (player.verticalVelocity <= 0) {
-    if (wasGrounded && support >= previousY - GROUND_TOLERANCE) {
-      // Follow rising sand and remain supported while walking across a rock top.
-      nextY = support;
-      player.verticalVelocity = 0;
-      grounded = true;
-    } else if (nextY <= support && previousY >= support - GROUND_TOLERANCE) {
-      nextY = support;
-      player.verticalVelocity = 0;
-      grounded = true;
-    }
+  if (nextY <= support
+    || (player.verticalVelocity <= 0 && wasGrounded && support >= previousY - GROUND_TOLERANCE)) {
+    // Resolve support in both jump directions. Horizontal motion can enter a
+    // dune while airborne, leaving the feet below its visible surface.
+    nextY = support;
+    player.verticalVelocity = 0;
+    grounded = true;
   }
 
   position.x = x;
