@@ -55,7 +55,19 @@ export function heightAt(x, z) {
     + Math.cos(across * 0.13 + x * 0.025) * 0.16;
   const surfaceDetail = detailNoise(x * 0.22, z * 0.22) * 0.08;
   return primary + secondary + broadDunes + smallDunes + surfaceDetail
-    + (valueNoise(x * 0.045, z * 0.045) - 0.5) * 0.35;
+    + (valueNoise(x * 0.045, z * 0.045) - 0.5) * 0.35
+    - arroyoDepthAt(x, z);
+}
+
+// Two shallow, winding channels give the landscape readable routes and landmarks.
+export function arroyoDepthAt(x, z) {
+  const westCenter = 48 + Math.sin(z * 0.017) * 14 + z * 0.06;
+  const westDistance = Math.abs(x - westCenter);
+  const west = 1 - smooth(THREE.MathUtils.clamp(westDistance / 7, 0, 1));
+  const northCenter = -64 + Math.sin(x * 0.015) * 18;
+  const northDistance = Math.abs(z - northCenter);
+  const north = 1 - smooth(THREE.MathUtils.clamp(northDistance / 6, 0, 1));
+  return Math.min(2.2, west * 1.65 + north * 1.45);
 }
 
 export function createTerrain(textures = {}) {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  arroyoDepthAt,
   createDistantTerrain,
   createRockGeometry,
   createTerrain,
@@ -16,6 +17,13 @@ test('terrain height is deterministic and finite', () => {
     assert.equal(heightAt(x, z), heightAt(x, z));
     assert.ok(Number.isFinite(heightAt(x, z)));
   }
+});
+
+test('arroyos carve shallow winding channels with soft edges', () => {
+  assert.ok(arroyoDepthAt(48, 0) > 1.5);
+  assert.equal(arroyoDepthAt(55, 0), 0);
+  assert.ok(arroyoDepthAt(0, -64) > 1.4);
+  assert.equal(arroyoDepthAt(48, 0), arroyoDepthAt(48, 0));
 });
 
 test('dune profile has a long windward rise and a short lee face', () => {

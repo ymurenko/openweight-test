@@ -2,17 +2,17 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import Stats from 'stats.js';
 import { createPostProcessing } from './post-processing.js';
+import { createEnvironment } from './environment.js';
 import { DebrisField } from './physics.js';
 import { attackHitsPlayer, clamp, horizontalDistance, movementDirection } from './game-logic.js';
 import {
   createDistantTerrain,
-  createRockGeometry,
   createTerrain,
   heightAt,
   PLAY_AREA,
   seededRandom,
 } from './terrain.js';
-import { createRockTexture, createSandTexture } from './textures.js';
+import { createSandTexture } from './textures.js';
 import { ATTACK_DURATION, ATTACK_RADIUS, SandwormVisual, WARNING_DURATION } from './worm.js';
 
 const canvas = document.querySelector('#world');
@@ -81,57 +81,10 @@ function createSkybox() {
   scene.add(sky);
 }
 
-function createScenery() {
-  const random = seededRandom(1184);
-  const rockTextures = createRockTexture();
-  const rockGeometry = createRockGeometry();
-  const rockMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: rockTextures.map,
-    bumpMap: rockTextures.bumpMap,
-    bumpScale: 0.24,
-    roughness: 0.94,
-    metalness: 0,
-  });
-  const rocks = new THREE.InstancedMesh(rockGeometry, rockMaterial, 180);
-  const dummy = new THREE.Object3D();
-  const rockColor = new THREE.Color();
-  for (let index = 0; index < 180; index += 1) {
-    const x = (random() - 0.5) * 460;
-    const z = (random() - 0.5) * 460;
-    const scale = 0.45 + random() * 2.8;
-    dummy.position.set(x, heightAt(x, z) + scale * 0.35, z);
-    dummy.scale.set(scale, scale * (0.55 + random() * 0.7), scale);
-    dummy.rotation.set(random() * 2, random() * Math.PI, random() * 2);
-    dummy.updateMatrix();
-    rocks.setMatrixAt(index, dummy.matrix);
-    rockColor.setHSL(0.07 + random() * 0.025, 0.18 + random() * 0.18, 0.38 + random() * 0.22);
-    rocks.setColorAt(index, rockColor);
-  }
-  rocks.instanceColor.needsUpdate = true;
-  rocks.castShadow = true;
-  rocks.receiveShadow = true;
-  scene.add(rocks);
-
-  const shrubGeometry = new THREE.ConeGeometry(0.35, 1.8, 5);
-  const shrubMaterial = new THREE.MeshStandardMaterial({ color: 0x574333, roughness: 1 });
-  const shrubs = new THREE.InstancedMesh(shrubGeometry, shrubMaterial, 100);
-  for (let index = 0; index < 100; index += 1) {
-    const x = (random() - 0.5) * 450;
-    const z = (random() - 0.5) * 450;
-    dummy.position.set(x, heightAt(x, z) + 0.7, z);
-    dummy.scale.set(0.7 + random(), 0.6 + random() * 1.4, 0.7 + random());
-    dummy.rotation.set(0, random() * Math.PI, (random() - 0.5) * 0.3);
-    dummy.updateMatrix();
-    shrubs.setMatrixAt(index, dummy.matrix);
-  }
-  scene.add(shrubs);
-}
-
 createSkybox();
 scene.add(createDistantTerrain());
 scene.add(createTerrain(createSandTexture()));
-createScenery();
+scene.add(createEnvironment());
 const debris = new DebrisField(scene);
 
 const composer = createPostProcessing(renderer, scene, camera);

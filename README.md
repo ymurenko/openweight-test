@@ -1,6 +1,6 @@
 # Arrakis — Desert Walk
 
-A first-person Three.js game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, and dodge telegraphed sandworm attacks. The scene includes an atmospheric sky shader, wind-shaped simplex dunes, procedural sand and rock textures, animated wind-blown sand, continuous articulated worm pop-ups with dust, physics-driven debris, and cinematic post-processing.
+A first-person Three.js game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, and dodge telegraphed sandworm attacks. The scene includes an atmospheric sky shader, wind-shaped simplex dunes, carved arroyos, clustered rocks and stratified formations, dry branching vegetation, procedural sand and rock textures, animated wind-blown sand, continuous articulated worm pop-ups with dust, physics-driven debris, and cinematic post-processing.
 
 ## Run
 
@@ -31,7 +31,8 @@ The optional performance monitor in the upper-left shows FPS and frame time; cli
 - `src/main.js` — renderer, player controls, game loop, and attack scheduling
 - `src/post-processing.js` — advanced cinematic effects and tone mapping
 - `src/physics.js` — pooled Cannon-es impact debris
-- `src/terrain.js` — deterministic simplex-noise dunes, distant terrain, and rock geometry
+- `src/terrain.js` — deterministic simplex-noise dunes, arroyos, distant terrain, and rock geometry
+- `src/environment.js` — deterministic instanced rock clusters, buried rocks, stratified formations, landmarks, and dry vegetation
 - `src/textures.js` — generated simplex-noise sand and rock textures
 - `src/worm.js` — warning markers, short sandworm pop-ups, and dust animation
 - `src/game-logic.js` — small pure movement and collision helpers

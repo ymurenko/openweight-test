@@ -8,7 +8,7 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M1 — Wind-shaped terrain and organic sandworm foundation
 
-**Status: Completed — wide static mouth awaiting browser test**
+**Status: Completed — browser review approved**
 
 - Replace the mostly isotropic dune height field with wind-aligned, asymmetric dunes and finer near-field terrain detail.
 - Add slope-aware sand coloring and improve the distant terrain's dune language.
@@ -21,11 +21,11 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 - [x] Deterministic terrain and geometry tests pass.
 - [x] Syntax and diff checks pass.
 - [x] Warning ring, attack timing, hit detection, debris hooks, and cleanup are preserved.
-- [ ] Browser visual review of the M1 wide static mouth — requested before M2 begins.
+- [x] Browser visual review of the M1 wide static mouth — approved by the user.
 
 ### M2 — Composed environment and ecosystem detail
 
-**Status: Blocked — waiting for M1 wide static mouth browser test**
+**Status: Implemented — awaiting M2 browser test**
 
 - Cluster rocks and outcrops instead of scattering them uniformly.
 - Add stratified formations, buried rocks, arroyos, dry branching vegetation, and navigational landmarks.
@@ -33,7 +33,7 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M3 — Dune-inspired environmental storytelling
 
-**Status: Blocked — waiting for M2**
+**Status: Blocked — waiting for M2 browser test**
 
 - Add original Fremen stillsuit/water-container details and a sparse camp.
 - Add a ruined harvester or worm-rider marker as a landmark.
@@ -73,7 +73,19 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 - **[tested]** `npm test`: 14 passed, 0 failed; syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review of the revision; no browser is installed in this environment.
 
-M1 wide static mouth revision is implemented. M2 remains blocked until the browser test is completed.
+M1 wide static mouth revision was approved by the user. M2 is now implemented; M3 remains blocked until the M2 browser test is completed.
 
-- No external textures, HDRIs, or models were required for M1.
+### M2 — 2026-12-29
+
+- Added deterministic rock clusters, partially buried rocks, six-layer stratified formations, three navigational spire landmarks, and dry branching vegetation.
+- Added two shallow winding arroyos to the shared terrain height function so the mesh, player, and scenery stay aligned.
+- Repeated environment geometry uses instanced meshes; no external assets or dependencies were added.
+- **[tested]** `npm test`: 16 passed, 0 failed.
+- **[tested]** Syntax checks for `src/main.js`, `src/terrain.js`, `src/environment.js`, `src/worm.js`, and `server.js` passed; `git diff --check` passed.
+- **[tested]** The game, environment module, and terrain module returned HTTP 200 from the local server.
+- **[not tested]** Browser/WebGL visual review of M2; no browser is installed in this environment.
+
+M2 is implemented and awaiting browser review. M3 has not been started.
+
+- No external textures, HDRIs, or models were required for M1 or M2.
 - Any external asset added later requires a separate license and safety review.
