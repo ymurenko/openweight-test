@@ -16,6 +16,8 @@ const mimeTypes = {
   '.glb': 'model/gltf-binary',
   '.bin': 'application/octet-stream',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.txt': 'text/plain; charset=utf-8',
 };

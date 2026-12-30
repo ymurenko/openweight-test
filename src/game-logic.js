@@ -119,11 +119,11 @@ function closestTriangleEdge(px, pz, ax, az, bx, bz, cx, cz, result, edge) {
   }
   result.x = bestX;
   result.z = bestZ;
-  result.distance = Math.sqrt(bestDistance);
+  result.distance = bestDistance;
   result.inside = inside;
 }
 
-function resolveTriangleRockCollisions(position, x, z, rock) {
+function resolveTriangleRockCollisions(position, x, z, rock, previousOutside = false) {
   const closest = { x: 0, z: 0, distance: 0, inside: false };
   const edge = { x: 0, z: 0, distance: 0 };
   const triangles = rock.triangles;
@@ -148,6 +148,20 @@ function resolveTriangleRockCollisions(position, x, z, rock) {
     // projection, push through that edge instead of using the rock's AABB.
     let dx = closest.inside ? closest.x - x : x - closest.x;
     let dz = closest.inside ? closest.z - z : z - closest.z;
+    if (!closest.inside) {
+      // A crossing step can put the candidate on the far side of an edge.
+      // Resolve against the side the player actually came from.
+      const previousDx = position.x - closest.x;
+      const previousDz = position.z - closest.z;
+      const candidateDx = x - closest.x;
+      const candidateDz = z - closest.z;
+      if (previousOutside
+        && previousDx * previousDx + previousDz * previousDz > 1e-16
+        && candidateDx * previousDx + candidateDz * previousDz <= 0) {
+        dx = previousDx;
+        dz = previousDz;
+      }
+    }
     let length = Math.hypot(dx, dz);
     if (length < 1e-8) {
       // Use the triangle normal when the player is exactly on an edge.
@@ -203,7 +217,12 @@ function resolveRockCollisions(position, x, z, colliders) {
       if ((currentSurface !== -Infinity && position.y >= currentSurface - ROCK_TOP_TOLERANCE)
         || (candidateSurface !== -Infinity && position.y >= candidateSurface - ROCK_TOP_TOLERANCE)) continue;
 
-      if (!rock.triangles) {
+      // Closed landmarks can be entered from inside. Escape that case through
+      // the nearest face; open triangle rocks keep their precise empty-corner
+      // behavior and use the triangle resolver for all other entries.
+      const insideSolid = Boolean(rock.solid) && currentSurface !== -Infinity;
+
+      if (!rock.triangles || insideSolid) {
         const closestX = clamp(x, rock.minX, rock.maxX);
         const closestZ = clamp(z, rock.minZ, rock.maxZ);
         const dx = x - closestX;
@@ -227,7 +246,9 @@ function resolveRockCollisions(position, x, z, colliders) {
         continue;
       }
 
-      const resolved = resolveTriangleRockCollisions(position, x, z, rock);
+      const resolved = resolveTriangleRockCollisions(
+        position, x, z, rock, currentSurface === -Infinity,
+      );
       x = resolved.x;
       z = resolved.z;
     }
@@ -248,6 +269,27 @@ function rockSupport(colliders, x, z, previousY) {
   return support;
 }
 
+function resolveHorizontalMovement(position, targetX, targetZ, colliders, playArea) {
+  const distance = Math.hypot(targetX - position.x, targetZ - position.z);
+  // Keep each collision query near the previous position. This prevents a
+  // large frame step from crossing a triangle before it can be resolved,
+  // without using rectangular bounds as a fallback for actual rock geometry.
+  const steps = Math.max(1, Math.ceil(distance / (PLAYER_RADIUS * 0.5)));
+  const stepX = (targetX - position.x) / steps;
+  const stepZ = (targetZ - position.z) / steps;
+  let x = position.x;
+  let z = position.z;
+  for (let step = 0; step < steps; step += 1) {
+    const nextX = clamp(x + stepX, -playArea, playArea);
+    const nextZ = clamp(z + stepZ, -playArea, playArea);
+    const previous = { x, y: position.y, z };
+    const resolved = resolveRockCollisions(previous, nextX, nextZ, colliders);
+    x = clamp(resolved.x, -playArea, playArea);
+    z = clamp(resolved.z, -playArea, playArea);
+  }
+  return { x, z };
+}
+
 export function updatePlayerMotion(player, {
   dt,
   direction,
@@ -258,11 +300,9 @@ export function updatePlayerMotion(player, {
 }) {
   const position = player.position;
   const wasGrounded = player.grounded;
-  let x = clamp(position.x + direction.x * speed * dt, -playArea, playArea);
-  let z = clamp(position.z + direction.z * speed * dt, -playArea, playArea);
-  const resolved = resolveRockCollisions(position, x, z, colliders);
-  x = clamp(resolved.x, -playArea, playArea);
-  z = clamp(resolved.z, -playArea, playArea);
+  const targetX = clamp(position.x + direction.x * speed * dt, -playArea, playArea);
+  const targetZ = clamp(position.z + direction.z * speed * dt, -playArea, playArea);
+  const { x, z } = resolveHorizontalMovement(position, targetX, targetZ, colliders, playArea);
 
   if (wasGrounded) player.verticalVelocity = 0;
   else player.verticalVelocity -= GRAVITY * dt;

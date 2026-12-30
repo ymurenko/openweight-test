@@ -3,6 +3,7 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import Stats from 'stats.js';
 import { createPostProcessing } from './post-processing.js';
 import { createEnvironment } from './environment.js';
+import { createCrashedHarvester, loadHarvesterModel } from './harvester.js';
 import { createMountainRange } from './mountains.js';
 import { DebrisField } from './physics.js';
 import {
@@ -45,10 +46,14 @@ const loadingLabel = document.querySelector('#loading');
 const damageFlash = document.querySelector('#damage-flash');
 
 let sandwormModel;
+let harvesterModel;
 try {
-  sandwormModel = await loadSandwormModel();
+  [sandwormModel, harvesterModel] = await Promise.all([
+    loadSandwormModel(),
+    loadHarvesterModel(),
+  ]);
 } catch (error) {
-  loadingLabel.textContent = 'SANDWORM MODEL FAILED TO LOAD';
+  loadingLabel.textContent = 'DESERT MODEL FAILED TO LOAD';
   throw error;
 }
 
@@ -110,6 +115,9 @@ scene.add(createTerrain(createSandTexture()));
 const environment = createEnvironment();
 scene.add(environment);
 const rockColliders = environment.userData.rockColliders;
+const harvester = createCrashedHarvester(harvesterModel);
+scene.add(harvester.group);
+rockColliders.push(...harvester.colliders);
 const debris = new DebrisField(scene);
 
 const composer = createPostProcessing(renderer, scene, camera);

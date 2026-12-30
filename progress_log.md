@@ -35,10 +35,10 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M3 — Dune-inspired environmental storytelling
 
-**Status: Sub-task 1 reviewed; collision and distant-scenery follow-ups implemented — awaiting browser review; sub-tasks 2–3 not started**
+**Status: Sub-task 2 implemented — awaiting browser review; sub-task 3 not started**
 
 1. [x] Increase each playable dimension by 3x (520→1560 units; play bounds ±220→±660), with the distant terrain starting at ±780.
-2. Add a crashed spice harvester as a landmark. Use the gltf inside assets/dune__spice_harvester.zip
+2. [x] Add a crashed spice harvester as a landmark. Use the gltf inside assets/dune__spice_harvester.zip
 3. Add an ornithopter that can be flown around. Use the gltf inside assets/atreides_ornithopter_from_dune.zip. This gltf includes an animation with several steps: take off, flight, and landing. The player should be able to walk up to the ornithopter and enter it by pressing E, which will move the camera to third person and begin the take off animation. Once it is in the air, the in-flight part of the animation should play. Getting close to the ground should trigger the landing animation. The handling of the ornithopter should be similar to a helicopter, but with easy handling and fly-by-wire characteristics that make it easy to handle.
 
 ### M4 — Ground-level sand movement and impact detailing
@@ -154,5 +154,17 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Real environment inspection found 172 rocks and 7,756 finite triangles; 600 movement updates completed successfully.
 - **[not tested]** Browser/WebGL review of collision feel and the new distant-dune silhouettes. M3 sub-tasks 2–3 have not been started.
 
-- M1 and M2 originally required no external textures, HDRIs, or models. The sandworm glTF is a separately reviewed external asset with its license and attribution included.
+### M3 sub-task 2 — crashed spice harvester — 2026-12-30
+
+- Added the supplied DUNE – Spice Harvester glTF as a permanent landmark west of the spawn area. The model is normalized to 42 units long, tilted, and partially buried; a transformed 12-triangle oriented hull supports blocking and landing without iterating over the visual mesh.
+- Offline archive triage found no executable files, unsafe paths, or agent configuration. The source is licensed CC-BY-4.0 by JamesDo; attribution and the original notice are included at `assets/spice-harvester/license.txt`.
+- The original archive contains 2,041,444 triangles and a 327.8 MB buffer. Created a browser-friendly offline derivative with 298,931 triangles in seven material batches, a 24.5 MB buffer, and five base-color textures. The derivative retains the source attribution and is local; no runtime network assets or new dependencies were added.
+- **[tested]** Real optimized glTF parsed with textures disabled for Node inspection: seven meshes, 298,931 finite triangles, unit-length normals, normalized bounds of 42×11.87×28.05 units, and a valid 12-triangle hull.
+- Corrected triangle-edge distance handling and added bounded movement substeps plus previous-side resolution so large movement steps cannot tunnel through the harvester hull or existing rock triangles. Closed harvester hulls escape initial interior penetration through the nearest face; open rock triangles retain exact empty-corner behavior.
+- **[tested]** Full `npm test`: 38 passed, 0 failed, including harvester normalization, terrain placement, hull landing, shallow/deep collision, and local asset manifest regressions.
+- **[tested]** Real-environment movement inspection covered 172 rock colliders plus the 12-triangle harvester hull; 600 updates completed in 2.9 ms with finite positions.
+- **[tested]** Syntax checks, `git diff --check`, real glTF parsing, and HTTP checks passed. The game, glTF, binary, and JPEG texture routes returned 200 with the expected content types.
+- **[not tested]** Browser/WebGL visual review of the harvester’s scale, crash pose, textures, and collision feel. M3 sub-task 3 has not been started.
+
+- M1 and M2 originally required no external textures, HDRIs, or models. The sandworm and harvester glTFs are separately reviewed external assets with their licenses and attribution included.
 - Any future external asset requires a separate license and safety review.
