@@ -28,47 +28,68 @@ function valueNoise(x, y) {
   return top * (1 - yFraction) + bottom * yFraction;
 }
 
+// A smooth, asymmetric profile: a long windward rise and a short lee face.
+export function windDuneProfile(phase) {
+  const cycle = phase - Math.floor(phase);
+  const windwardEnd = 0.72;
+  if (cycle < windwardEnd) return smooth(cycle / windwardEnd);
+  return 1 - smooth((cycle - windwardEnd) / (1 - windwardEnd));
+}
+
 // The same height function is used for the mesh, the player, and the scenery.
 export function heightAt(x, z) {
-  const broadDunes = Math.sin(x * 0.038) * 2.4
-    + Math.cos(z * 0.047) * 2
-    + Math.sin((x + z) * 0.021) * 1.5
-    + Math.sin(x * 0.009) * 3.5
-    + Math.cos(z * 0.011) * 4;
-  const smallDunes = Math.sin(x * 0.11 + Math.sin(z * 0.035) * 2) * 0.65
-    + Math.cos(z * 0.13 + x * 0.025) * 0.45;
-  const simplexDunes = duneNoise(x * 0.018, z * 0.018) * 2.8
-    + duneNoise(x * 0.045 + 17, z * 0.045 - 11) * 0.9;
-  const surfaceDetail = detailNoise(x * 0.22, z * 0.22) * 0.16;
-  return broadDunes + smallDunes + simplexDunes + surfaceDetail
-    + (valueNoise(x * 0.045, z * 0.045) - 0.5) * 2.2;
+  // Wind travels along (0.8, 0.6); across is perpendicular to it.
+  const along = x * 0.8 + z * 0.6;
+  const across = -x * 0.6 + z * 0.8;
+  const warp = duneNoise(x * 0.008, z * 0.008) * 18
+    + duneNoise(x * 0.026 + 17, z * 0.026 - 11) * 4;
+  const primaryPhase = (along + warp) * 0.034 + across * 0.0015;
+  const primaryAmplitude = 4.4 + duneNoise(x * 0.011 - 9, z * 0.011 + 23) * 1.3;
+  const primary = windDuneProfile(primaryPhase) * primaryAmplitude;
+  const secondaryPhase = (along * 0.57 - across * 0.82 + warp * 0.35) * 0.071;
+  const secondary = windDuneProfile(secondaryPhase) * 0.72;
+  const broadDunes = Math.sin(x * 0.009) * 1.4
+    + Math.cos(z * 0.011) * 1.6
+    + Math.sin((x + z) * 0.021) * 0.65;
+  const smallDunes = Math.sin(along * 0.11 + Math.sin(across * 0.035) * 2) * 0.22
+    + Math.cos(across * 0.13 + x * 0.025) * 0.16;
+  const surfaceDetail = detailNoise(x * 0.22, z * 0.22) * 0.08;
+  return primary + secondary + broadDunes + smallDunes + surfaceDetail
+    + (valueNoise(x * 0.045, z * 0.045) - 0.5) * 0.35;
 }
 
 export function createTerrain(textures = {}) {
-  const geometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 180, 180);
+  // Extra near-field resolution keeps the slip faces and small dunes readable.
+  const geometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 240, 240);
   geometry.rotateX(-Math.PI / 2);
   const positions = geometry.attributes.position;
-  const colors = [];
-  const lowSand = new THREE.Color(0xb87548);
-  const highSand = new THREE.Color(0xe5ad78);
 
   for (let index = 0; index < positions.count; index += 1) {
-    const x = positions.getX(index);
-    const z = positions.getZ(index);
-    const height = heightAt(x, z);
-    positions.setY(index, height);
-    const color = lowSand.clone().lerp(highSand, THREE.MathUtils.clamp((height + 9) / 20, 0, 1));
+    positions.setY(index, heightAt(positions.getX(index), positions.getZ(index)));
+  }
+  geometry.computeVertexNormals();
+
+  const colors = [];
+  const lowSand = new THREE.Color(0xa86c45);
+  const highSand = new THREE.Color(0xe8b27c);
+  const troughSand = new THREE.Color(0x8f5538);
+  const color = new THREE.Color();
+  const normals = geometry.attributes.normal;
+  for (let index = 0; index < positions.count; index += 1) {
+    const height = positions.getY(index);
+    const slope = 1 - normals.getY(index);
+    color.copy(lowSand).lerp(highSand, THREE.MathUtils.clamp((height + 5) / 18, 0, 1));
+    color.lerp(troughSand, THREE.MathUtils.clamp(slope * 0.65, 0, 0.28));
     colors.push(color.r, color.g, color.b);
   }
 
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    map: textures.map,
-    bumpMap: textures.bumpMap,
-    bumpScale: 0.16,
-    roughness: 0.96,
+    map: textures.map ?? null,
+    bumpMap: textures.bumpMap ?? null,
+    bumpScale: 0.2,
+    roughness: 0.98,
     metalness: 0,
   });
   const terrain = new THREE.Mesh(geometry, material);
@@ -89,10 +110,11 @@ export function createDistantTerrain() {
     const z = positions.getZ(index);
     const distance = Math.hypot(x, z);
     const blend = THREE.MathUtils.smoothstep(distance, 220, 650);
-    const farHeight = Math.sin(x * 0.008) * 10
-      + Math.cos(z * 0.01) * 12
-      + Math.sin((x - z) * 0.005) * 16 + 6
-      + duneNoise(x * 0.006, z * 0.006) * 8;
+    const farPhase = (x * 0.8 + z * 0.6) * 0.009
+      + duneNoise(x * 0.004, z * 0.004) * 2.5;
+    const farDunes = windDuneProfile(farPhase) * 22;
+    const farHeight = farDunes + Math.sin(x * 0.008) * 5
+      + Math.cos(z * 0.01) * 6 + duneNoise(x * 0.006, z * 0.006) * 5 + 4;
     const height = THREE.MathUtils.lerp(heightAt(x, z) - 0.7, farHeight, blend);
     positions.setY(index, height);
     const color = low.clone().lerp(high, THREE.MathUtils.clamp((height + 15) / 45, 0, 1));

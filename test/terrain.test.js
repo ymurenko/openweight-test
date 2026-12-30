@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   createDistantTerrain,
   createRockGeometry,
+  createTerrain,
   heightAt,
   PLAY_AREA,
   seededRandom,
+  windDuneProfile,
   WORLD_SIZE,
 } from '../src/terrain.js';
 
@@ -14,6 +16,23 @@ test('terrain height is deterministic and finite', () => {
     assert.equal(heightAt(x, z), heightAt(x, z));
     assert.ok(Number.isFinite(heightAt(x, z)));
   }
+});
+
+test('dune profile has a long windward rise and a short lee face', () => {
+  assert.equal(windDuneProfile(0), 0);
+  assert.equal(windDuneProfile(0.72), 1);
+  assert.equal(windDuneProfile(1), 0);
+  assert.ok(windDuneProfile(0.54) > windDuneProfile(0.9));
+  assert.equal(windDuneProfile(-0.25), windDuneProfile(0.75));
+});
+
+test('near terrain has enough resolution for colored dune detail', () => {
+  const terrain = createTerrain();
+  assert.ok(terrain.geometry.attributes.position.count > 50000);
+  assert.equal(terrain.geometry.attributes.color.count, terrain.geometry.attributes.position.count);
+  assert.ok(Array.from(terrain.geometry.attributes.position.array).every(Number.isFinite));
+  terrain.geometry.dispose();
+  terrain.material.dispose();
 });
 
 test('seeded random produces repeatable scenery', () => {

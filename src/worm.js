@@ -1,20 +1,102 @@
 import * as THREE from 'three';
-import { heightAt } from './terrain.js';
+import { heightAt, seededRandom } from './terrain.js';
 
 export const WARNING_DURATION = 3.2;
 export const ATTACK_DURATION = 6.5;
 export const ATTACK_RADIUS = 8.2;
 export const FULL_POP_UP_HEIGHT = 32;
-export const POP_UP_HEIGHT = FULL_POP_UP_HEIGHT * 0.3;
+export const POP_UP_HEIGHT = FULL_POP_UP_HEIGHT * 0.62;
 
 const DUST_COUNT = 180;
+const BODY_HEIGHT = 28;
+const BODY_RINGS = 48;
+const BODY_SIDES = 32;
+const TAU = Math.PI * 2;
+const CONE_AXIS = new THREE.Vector3(0, 1, 0);
 
 function makeMaterial(color, options = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.82, flatShading: true, ...options });
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.82, ...options });
 }
 
 function easeOut(value) {
   return 1 - (1 - value) ** 3;
+}
+
+function bodyRadius(t) {
+  const taper = 0.96 - t * 0.18;
+  const folds = 1 + Math.sin(t * Math.PI * 18) * 0.022;
+  return ATTACK_RADIUS * taper * folds;
+}
+
+function bodyCenter(t, time, activity) {
+  return {
+    x: Math.sin(t * 5.2 + time * 2.1) * 0.65 * t * activity,
+    z: Math.cos(t * 4.1 + time * 1.6) * 0.45 * t * activity,
+  };
+}
+
+function createWormBumpTexture() {
+  const size = 128;
+  const random = seededRandom(812);
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const offset = (y * size + x) * 4;
+      const fold = Math.sin(y * 0.42 + Math.sin(x * 0.08) * 2) * 0.5 + 0.5;
+      const value = Math.max(0, Math.min(255, 80 + fold * 100 + random() * 70));
+      data[offset] = value;
+      data[offset + 1] = value;
+      data[offset + 2] = value;
+      data[offset + 3] = 255;
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(3, 6);
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function createBodyGeometry() {
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let ring = 0; ring <= BODY_RINGS; ring += 1) {
+    const t = ring / BODY_RINGS;
+    const center = bodyCenter(t, 0, 1);
+    const radius = bodyRadius(t);
+    for (let side = 0; side < BODY_SIDES; side += 1) {
+      const angle = (side / BODY_SIDES) * TAU;
+      const fold = 1 + Math.sin(t * 42 + angle * 3) * 0.022;
+      positions.push(
+        center.x + Math.cos(angle) * radius * fold,
+        t * BODY_HEIGHT,
+        center.z + Math.sin(angle) * radius * fold,
+      );
+      uvs.push(side / BODY_SIDES, t * 6);
+    }
+  }
+
+  for (let ring = 0; ring < BODY_RINGS; ring += 1) {
+    for (let side = 0; side < BODY_SIDES; side += 1) {
+      const next = (side + 1) % BODY_SIDES;
+      const lower = ring * BODY_SIDES + side;
+      const lowerNext = ring * BODY_SIDES + next;
+      const upper = (ring + 1) * BODY_SIDES + side;
+      const upperNext = (ring + 1) * BODY_SIDES + next;
+      indices.push(lower, upper, lowerNext, lowerNext, upper, upperNext);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 export class SandwormVisual {
@@ -73,81 +155,91 @@ export class SandwormVisual {
     this.warning.add(disk);
     this.warning.position.copy(this.target);
 
-    const bodyMaterial = makeMaterial(0x3b2422);
-    const ridgeMaterial = makeMaterial(0x8a5a3c);
+    this.bodyBumpTexture = createWormBumpTexture();
+    const bodyMaterial = makeMaterial(0x4a2a24, {
+      roughness: 0.9,
+      bumpMap: this.bodyBumpTexture,
+      bumpScale: 0.16,
+    });
+    const ridgeMaterial = makeMaterial(0x8a5a3c, { roughness: 0.86 });
     const mouthMaterial = makeMaterial(0x160d0d, {
       emissive: 0x4a1008,
       emissiveIntensity: 0.7,
       side: THREE.DoubleSide,
     });
 
-    // Keep every visible body section as wide as the warning ring.
-    for (let index = 0; index < 10; index += 1) {
-      const radius = ATTACK_RADIUS;
-      const segmentHeight = 2.8;
-      const segmentY = 1.4 + index * 2.7;
-      const segment = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius * 0.86, radius, segmentHeight, 16),
-        index % 2 ? ridgeMaterial : bodyMaterial,
-      );
-      segment.name = `body-segment-${index}`;
-      segment.position.y = segmentY;
-      this.group.add(segment);
+    this.body = new THREE.Mesh(createBodyGeometry(), bodyMaterial);
+    this.body.name = 'worm-body';
+    this.group.add(this.body);
 
-      const ridge = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.88, 0.18, 8, 24), ridgeMaterial);
-      ridge.rotation.x = Math.PI / 2;
-      ridge.position.y = segmentY + segmentHeight * 0.48;
-      this.group.add(ridge);
-
-      if (index % 2 === 0) {
-        for (const side of [-1, 1]) {
-          const spine = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.5, 6), ridgeMaterial);
-          spine.position.set(side * radius * 0.9, segmentY, 0);
-          spine.rotation.z = side * -Math.PI / 2;
-          this.group.add(spine);
-        }
+    this.bodySpines = [];
+    const spineGeometry = new THREE.ConeGeometry(0.24, 0.8, 7);
+    const spineLevels = [0.16, 0.28, 0.4, 0.52, 0.64, 0.76];
+    for (const t of spineLevels) {
+      for (const side of [-1, 1]) {
+        const spine = new THREE.Mesh(spineGeometry, ridgeMaterial);
+        spine.name = `body-spine-${t}-${side}`;
+        spine.userData.t = t;
+        spine.userData.side = side;
+        this.bodySpines.push(spine);
+        this.group.add(spine);
       }
     }
 
-    const mouthRim = new THREE.Mesh(new THREE.TorusGeometry(4.35, 0.42, 10, 40), ridgeMaterial);
+    this.head = new THREE.Group();
+    this.head.name = 'worm-head';
+    this.group.add(this.head);
+
+    const headCollar = new THREE.Mesh(
+      new THREE.CircleGeometry(bodyRadius(1) * 1.08, BODY_SIDES),
+      bodyMaterial,
+    );
+    headCollar.name = 'head-collar';
+    headCollar.rotation.x = -Math.PI / 2;
+    this.head.add(headCollar);
+
+    const mouthRim = new THREE.Mesh(new THREE.TorusGeometry(3.9, 0.38, 12, 48), ridgeMaterial);
     mouthRim.name = 'mouth-rim';
     mouthRim.rotation.x = Math.PI / 2;
-    mouthRim.position.y = 27.25;
-    this.group.add(mouthRim);
+    mouthRim.position.y = 0.15;
+    this.head.add(mouthRim);
 
-    const mouth = new THREE.Mesh(new THREE.CircleGeometry(4, 40), mouthMaterial);
+    const mouth = new THREE.Mesh(new THREE.CircleGeometry(3.55, 48), mouthMaterial);
     mouth.name = 'mouth';
     mouth.rotation.x = -Math.PI / 2;
-    mouth.position.y = 27.32;
-    this.group.add(mouth);
+    mouth.position.y = 0.2;
+    this.head.add(mouth);
 
-    const toothMaterial = makeMaterial(0xc49a78);
+    const toothMaterial = makeMaterial(0xc49a78, { roughness: 0.72, flatShading: true });
     const toothDirection = new THREE.Vector3();
-    const coneAxis = new THREE.Vector3(0, 1, 0);
     for (let index = 0; index < 28; index += 1) {
-      const angle = (index / 28) * Math.PI * 2;
-      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.34, 2.4, 6), toothMaterial);
+      const angle = (index / 28) * TAU;
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.1, 7), toothMaterial);
       tooth.name = `mouth-tooth-${index}`;
-      tooth.position.set(Math.cos(angle) * 3.55, 27.55, Math.sin(angle) * 3.55);
-      toothDirection.set(-Math.cos(angle), 0.18, -Math.sin(angle)).normalize();
-      tooth.quaternion.setFromUnitVectors(coneAxis, toothDirection);
-      this.group.add(tooth);
+      tooth.position.set(Math.cos(angle) * 3.25, 0.38, Math.sin(angle) * 3.25);
+      toothDirection.set(-Math.cos(angle), 0.16, -Math.sin(angle)).normalize();
+      tooth.quaternion.setFromUnitVectors(CONE_AXIS, toothDirection);
+      this.head.add(tooth);
     }
 
     this.mouthLight = new THREE.PointLight(0xff7b42, 0, 32);
-    this.mouthLight.position.y = 27.8;
-    this.group.add(this.mouthLight);
+    this.mouthLight.position.y = 0.8;
+    this.head.add(this.mouthLight);
+
+    this.spineDirection = new THREE.Vector3();
+    this.updateBodyPose(0, 1);
     this.group.traverse((object) => {
       if (object.isMesh) object.castShadow = true;
     });
 
     this.dustPositions = new Float32Array(DUST_COUNT * 3);
     this.dustVelocities = new Float32Array(DUST_COUNT * 3);
+    const random = seededRandom(619);
     for (let index = 0; index < DUST_COUNT; index += 1) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = 3 + Math.random() * 8;
+      const angle = random() * TAU;
+      const speed = 3 + random() * 8;
       this.dustVelocities[index * 3] = Math.cos(angle) * speed;
-      this.dustVelocities[index * 3 + 1] = 3 + Math.random() * 7;
+      this.dustVelocities[index * 3 + 1] = 3 + random() * 7;
       this.dustVelocities[index * 3 + 2] = Math.sin(angle) * speed;
     }
     this.dustGeometry = new THREE.BufferGeometry();
@@ -164,6 +256,48 @@ export class SandwormVisual {
 
     this.group.position.set(this.target.x, this.target.y - FULL_POP_UP_HEIGHT, this.target.z);
     scene.add(this.warning, this.group, this.dust);
+  }
+
+  updateBodyPose(time, activity) {
+    const positions = this.body.geometry.attributes.position;
+    for (let ring = 0; ring <= BODY_RINGS; ring += 1) {
+      const t = ring / BODY_RINGS;
+      const center = bodyCenter(t, time, activity);
+      const radius = bodyRadius(t);
+      for (let side = 0; side < BODY_SIDES; side += 1) {
+        const angle = (side / BODY_SIDES) * TAU;
+        const fold = 1 + Math.sin(t * 42 + angle * 3 + time * 1.8) * 0.022 * activity;
+        const pulse = 1 + Math.sin(time * 3 + t * 20) * 0.012 * activity;
+        positions.setXYZ(
+          ring * BODY_SIDES + side,
+          center.x + Math.cos(angle) * radius * fold * pulse,
+          t * BODY_HEIGHT,
+          center.z + Math.sin(angle) * radius * fold * pulse,
+        );
+      }
+    }
+    positions.needsUpdate = true;
+    this.body.geometry.computeVertexNormals();
+
+    const top = bodyCenter(1, time, activity);
+    this.head.position.set(top.x, BODY_HEIGHT + 0.12, top.z);
+    this.head.rotation.x = Math.sin(time * 2.8) * 0.08 * activity;
+    this.head.rotation.z = Math.cos(time * 2.2) * 0.1 * activity;
+
+    for (const spine of this.bodySpines) {
+      const t = spine.userData.t;
+      const side = spine.userData.side;
+      const center = bodyCenter(t, time, activity);
+      const radius = bodyRadius(t);
+      const angle = side > 0 ? 0 : Math.PI;
+      spine.position.set(
+        center.x + Math.cos(angle) * radius * 0.96,
+        t * BODY_HEIGHT,
+        center.z + Math.sin(angle) * radius * 0.96,
+      );
+      this.spineDirection.set(Math.cos(angle), 0.35, Math.sin(angle)).normalize();
+      spine.quaternion.setFromUnitVectors(CONE_AXIS, this.spineDirection);
+    }
   }
 
   updateDust(strikeAge) {
@@ -210,11 +344,12 @@ export class SandwormVisual {
     else if (strikeAge < 0.8) rise = easeOut((strikeAge - 0.2) / 0.6);
     else if (strikeAge < 1.5) rise = 1;
     else rise = Math.max(0, 1 - (strikeAge - 1.5) / 0.9);
+    this.updateBodyPose(strikeAge, rise);
     this.group.visible = strikeAge >= 0.2 && strikeAge < 2.4;
     this.group.position.y = this.target.y - FULL_POP_UP_HEIGHT + rise * POP_UP_HEIGHT;
-    this.group.rotation.y = strikeAge * 0.06;
-    this.group.rotation.z = Math.sin(strikeAge * 5) * 0.08 * rise;
-    this.group.rotation.x = Math.sin(strikeAge * 3) * 0.06 * rise;
+    this.group.rotation.y = Math.sin(strikeAge * 1.4) * 0.08;
+    this.group.rotation.z = Math.sin(strikeAge * 5) * 0.025 * rise;
+    this.group.rotation.x = Math.cos(strikeAge * 3) * 0.02 * rise;
     this.mouthLight.intensity = rise * Math.max(0, 1 - strikeAge / 2.5) * 2;
     this.warning.visible = strikeAge < 0.35;
     this.ring.material.opacity = Math.max(0, 0.9 - strikeAge * 2);
@@ -223,12 +358,17 @@ export class SandwormVisual {
 
   dispose() {
     this.scene.remove(this.warning, this.group, this.dust);
+    const geometries = new Set();
+    const materials = new Set();
     for (const root of [this.warning, this.group, this.dust]) {
       root.traverse((object) => {
-        object.geometry?.dispose();
-        if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
-        else object.material?.dispose();
+        if (object.geometry) geometries.add(object.geometry);
+        if (Array.isArray(object.material)) object.material.forEach((material) => materials.add(material));
+        else if (object.material) materials.add(object.material);
       });
     }
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
+    this.bodyBumpTexture.dispose();
   }
 }

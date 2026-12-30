@@ -3,26 +3,28 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   ATTACK_DURATION,
+  ATTACK_RADIUS,
   FULL_POP_UP_HEIGHT,
   POP_UP_HEIGHT,
   SandwormVisual,
   WARNING_DURATION,
 } from '../src/worm.js';
 
-test('sandworm body matches the warning ring and has inward-pointing mouth teeth', () => {
+test('continuous sandworm body has surface detail and inward-pointing mouth teeth', () => {
   const scene = new THREE.Scene();
   const worm = new SandwormVisual(scene, new THREE.Vector3(0, 0, 0));
-  const wormWidth = new THREE.Box3().setFromObject(worm.group).getSize(new THREE.Vector3()).x;
-  const warningWidth = worm.ring.geometry.parameters.outerRadius * 2;
-  assert.ok(Math.abs(wormWidth - warningWidth) < 1e-6);
+  assert.equal(worm.ring.geometry.parameters.outerRadius, ATTACK_RADIUS);
+  assert.ok(worm.body.geometry.attributes.position.count > 1000);
+  assert.ok(worm.body.geometry.index.count > 3000);
+  assert.ok(worm.body.material.bumpMap);
+  assert.equal(worm.body.material.flatShading, false);
 
-  const topBody = worm.group.getObjectByName('body-segment-9');
-  assert.equal(topBody.geometry.parameters.radiusBottom, warningWidth / 2);
-  const mouthRim = worm.group.getObjectByName('mouth-rim');
+  assert.ok(worm.head.getObjectByName('head-collar'));
+  const mouthRim = worm.head.getObjectByName('mouth-rim');
   const rimRadius = mouthRim.geometry.parameters.radius + mouthRim.geometry.parameters.tube;
-  assert.ok(rimRadius < topBody.geometry.parameters.radiusTop);
+  assert.ok(rimRadius < ATTACK_RADIUS);
 
-  const teeth = worm.group.children.filter((object) => object.name.startsWith('mouth-tooth-'));
+  const teeth = worm.head.children.filter((object) => object.name.startsWith('mouth-tooth-'));
   assert.equal(teeth.length, 28);
   for (const tooth of teeth) {
     assert.equal(tooth.geometry.type, 'ConeGeometry');
@@ -34,11 +36,11 @@ test('sandworm body matches the warning ring and has inward-pointing mouth teeth
   worm.dispose();
 });
 
-test('sandworm visuals animate and clean up their scene objects', () => {
+test('sandworm pose articulates and visuals clean up their scene objects', () => {
   const scene = new THREE.Scene();
   const worm = new SandwormVisual(scene, new THREE.Vector3(0, 0, 0));
   assert.equal(scene.children.length, 3);
-  assert.equal(POP_UP_HEIGHT / FULL_POP_UP_HEIGHT, 0.3);
+  assert.ok(POP_UP_HEIGHT / FULL_POP_UP_HEIGHT > 0.5);
 
   worm.update(0);
   assert.equal(worm.warning.visible, true);
@@ -47,7 +49,12 @@ test('sandworm visuals animate and clean up their scene objects', () => {
   worm.update(WARNING_DURATION + 0.5);
   assert.equal(worm.group.visible, true);
   assert.equal(worm.dust.visible, true);
-  assert.ok(worm.dustGeometry.attributes.position.array.every(Number.isFinite));
+  const firstPose = Float32Array.from(worm.body.geometry.attributes.position.array);
+
+  worm.update(WARNING_DURATION + 0.8);
+  assert.notDeepEqual(worm.body.geometry.attributes.position.array, firstPose);
+  assert.ok(Array.from(worm.body.geometry.attributes.position.array).every(Number.isFinite));
+  assert.ok(Array.from(worm.dustGeometry.attributes.position.array).every(Number.isFinite));
 
   worm.update(ATTACK_DURATION);
   worm.dispose();

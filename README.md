@@ -1,6 +1,6 @@
 # Arrakis — Desert Walk
 
-A first-person Three.js game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, and dodge telegraphed sandworm attacks. The scene includes an atmospheric sky shader, simplex-noise dunes, procedural sand and rock textures, animated wind-blown sand, short worm pop-ups with dust, physics-driven debris, and cinematic post-processing.
+A first-person Three.js game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, and dodge telegraphed sandworm attacks. The scene includes an atmospheric sky shader, wind-shaped simplex dunes, procedural sand and rock textures, animated wind-blown sand, continuous articulated worm pop-ups with dust, physics-driven debris, and cinematic post-processing.
 
 ## Run
 
@@ -21,7 +21,7 @@ Open the local address printed by the server. The server uses Node's built-in HT
 - **Space** — dodge in the current movement direction, or forward if standing still
 - **Esc** — release the pointer and pause
 
-A sandworm marks its strike area with a pulsing ring and a directional distance readout. Its body matches the warning ring's width and ends in a narrow mouth with inward-pointing teeth. Move outside the ring or dodge as the worm makes its short pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter. Each impact also releases a bounded pool of Cannon-es debris that falls and collides with the ground.
+A sandworm marks its strike area with a pulsing ring and a directional distance readout. Its continuous, tapered body has procedural surface detail, articulated movement, and a narrow mouth with inward-pointing teeth. Move outside the ring or dodge as the worm makes its pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter. Each impact also releases a bounded pool of Cannon-es debris that falls and collides with the ground.
 
 The optional performance monitor in the upper-left shows FPS and frame time; click it to cycle panels. The cinematic pipeline uses ambient occlusion, depth of field, bloom, film grain, vignette, color grading, and ACES tone mapping.
 
@@ -35,6 +35,7 @@ The optional performance monitor in the upper-left shows FPS and frame time; cli
 - `src/textures.js` — generated simplex-noise sand and rock textures
 - `src/worm.js` — warning markers, short sandworm pop-ups, and dust animation
 - `src/game-logic.js` — small pure movement and collision helpers
+- `progress_log.md` — milestone status and verification log
 - `test/` — Node built-in tests
 
 ## Test
