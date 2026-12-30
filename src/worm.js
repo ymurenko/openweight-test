@@ -5,7 +5,7 @@ export const WARNING_DURATION = 3.2;
 export const ATTACK_DURATION = 6.5;
 export const ATTACK_RADIUS = 8.2;
 export const FULL_POP_UP_HEIGHT = 32;
-export const POP_UP_HEIGHT = FULL_POP_UP_HEIGHT * 0.62;
+export const POP_UP_HEIGHT = FULL_POP_UP_HEIGHT * 0.31;
 
 const DUST_COUNT = 180;
 const BODY_HEIGHT = 28;
@@ -13,6 +13,12 @@ const BODY_RINGS = 48;
 const BODY_SIDES = 32;
 const TAU = Math.PI * 2;
 const CONE_AXIS = new THREE.Vector3(0, 1, 0);
+const JAW_OPEN_ANGLE = 1.12;
+const TOOTH_LAYERS = [
+  { count: 28, radius: 3.25, length: 2.1, width: 0.28, height: 0.18, offset: 0 },
+  { count: 24, radius: 2.65, length: 1.65, width: 0.23, height: 0.28, offset: 0.08 },
+  { count: 18, radius: 2.05, length: 1.2, width: 0.18, height: 0.38, offset: 0.16 },
+];
 
 function makeMaterial(color, options = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.82, ...options });
@@ -167,6 +173,12 @@ export class SandwormVisual {
       emissiveIntensity: 0.7,
       side: THREE.DoubleSide,
     });
+    const jawMaterial = makeMaterial(0x5a3028, {
+      roughness: 0.88,
+      emissive: 0x1a0705,
+      emissiveIntensity: 0.25,
+      side: THREE.DoubleSide,
+    });
 
     this.body = new THREE.Mesh(createBodyGeometry(), bodyMaterial);
     this.body.name = 'worm-body';
@@ -201,26 +213,60 @@ export class SandwormVisual {
     const mouthRim = new THREE.Mesh(new THREE.TorusGeometry(3.9, 0.38, 12, 48), ridgeMaterial);
     mouthRim.name = 'mouth-rim';
     mouthRim.rotation.x = Math.PI / 2;
-    mouthRim.position.y = 0.15;
+    mouthRim.position.y = 0.28;
     this.head.add(mouthRim);
 
     const mouth = new THREE.Mesh(new THREE.CircleGeometry(3.55, 48), mouthMaterial);
     mouth.name = 'mouth';
     mouth.rotation.x = -Math.PI / 2;
-    mouth.position.y = 0.2;
+    mouth.position.y = 0.12;
     this.head.add(mouth);
+
+    // Each jaw is hinged along the mouth's diameter. Teeth ride with the plates.
+    this.jawAssembly = new THREE.Group();
+    this.jawAssembly.name = 'jaw-assembly';
+    this.jawAssembly.position.y = 0.22;
+    this.jawAssembly.rotation.x = -Math.PI / 2;
+    this.head.add(this.jawAssembly);
+
+    this.jawLeft = new THREE.Group();
+    this.jawLeft.name = 'jaw-left';
+    this.jawRight = new THREE.Group();
+    this.jawRight.name = 'jaw-right';
+    this.jawAssembly.add(this.jawLeft, this.jawRight);
+
+    const leftPlate = new THREE.Mesh(
+      new THREE.CircleGeometry(3.55, 32, Math.PI / 2, Math.PI),
+      jawMaterial,
+    );
+    leftPlate.name = 'jaw-left-plate';
+    this.jawLeft.add(leftPlate);
+    const rightPlate = new THREE.Mesh(
+      new THREE.CircleGeometry(3.55, 32, -Math.PI / 2, Math.PI),
+      jawMaterial,
+    );
+    rightPlate.name = 'jaw-right-plate';
+    this.jawRight.add(rightPlate);
 
     const toothMaterial = makeMaterial(0xc49a78, { roughness: 0.72, flatShading: true });
     const toothDirection = new THREE.Vector3();
-    for (let index = 0; index < 28; index += 1) {
-      const angle = (index / 28) * TAU;
-      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.1, 7), toothMaterial);
-      tooth.name = `mouth-tooth-${index}`;
-      tooth.position.set(Math.cos(angle) * 3.25, 0.38, Math.sin(angle) * 3.25);
-      toothDirection.set(-Math.cos(angle), 0.16, -Math.sin(angle)).normalize();
-      tooth.quaternion.setFromUnitVectors(CONE_AXIS, toothDirection);
-      this.head.add(tooth);
+    for (const [layerIndex, layer] of TOOTH_LAYERS.entries()) {
+      const toothGeometry = new THREE.ConeGeometry(layer.width, layer.length, 7);
+      for (let index = 0; index < layer.count; index += 1) {
+        const angle = (index / layer.count) * TAU + layer.offset;
+        const x = Math.cos(angle) * layer.radius;
+        const y = -Math.sin(angle) * layer.radius;
+        const jaw = x < 0 ? this.jawLeft : this.jawRight;
+        const tooth = new THREE.Mesh(toothGeometry, toothMaterial);
+        tooth.name = `mouth-tooth-${layerIndex}-${index}`;
+        tooth.userData.layer = layerIndex;
+        tooth.position.set(x, y, layer.height);
+        toothDirection.set(-Math.cos(angle), Math.sin(angle), 0.16).normalize();
+        tooth.quaternion.setFromUnitVectors(CONE_AXIS, toothDirection);
+        jaw.add(tooth);
+      }
     }
+    this.updateMouthClosure(0);
 
     this.mouthLight = new THREE.PointLight(0xff7b42, 0, 32);
     this.mouthLight.position.y = 0.8;
@@ -300,6 +346,12 @@ export class SandwormVisual {
     }
   }
 
+  updateMouthClosure(closure) {
+    const openAngle = JAW_OPEN_ANGLE * (1 - THREE.MathUtils.clamp(closure, 0, 1));
+    this.jawLeft.rotation.y = openAngle;
+    this.jawRight.rotation.y = -openAngle;
+  }
+
   updateDust(strikeAge) {
     const positions = this.dustGeometry.attributes.position;
     const time = Math.min(Math.max(0, strikeAge - 0.2), 2.8);
@@ -333,11 +385,13 @@ export class SandwormVisual {
     if (isWarning) {
       this.group.visible = false;
       this.dust.visible = false;
+      this.updateMouthClosure(0);
       return;
     }
 
     const strikeAge = age - WARNING_DURATION;
     this.updateDust(strikeAge);
+    this.updateMouthClosure(THREE.MathUtils.smoothstep(strikeAge, 1.2, 1.75));
 
     let rise;
     if (strikeAge < 0.2) rise = 0;

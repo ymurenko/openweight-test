@@ -21,7 +21,7 @@ Open the local address printed by the server. The server uses Node's built-in HT
 - **Space** — dodge in the current movement direction, or forward if standing still
 - **Esc** — release the pointer and pause
 
-A sandworm marks its strike area with a pulsing ring and a directional distance readout. Its continuous, tapered body has procedural surface detail, articulated movement, and a narrow mouth with inward-pointing teeth. Move outside the ring or dodge as the worm makes its pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter. Each impact also releases a bounded pool of Cannon-es debris that falls and collides with the ground.
+A sandworm marks its strike area with a pulsing ring and a directional distance readout. Its continuous, tapered body has procedural surface detail, articulated movement, three layers of inward-pointing teeth, and jaws that close after the pop-up. Move outside the ring or dodge as the worm makes its pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter. Each impact also releases a bounded pool of Cannon-es debris that falls and collides with the ground.
 
 The optional performance monitor in the upper-left shows FPS and frame time; click it to cycle panels. The cinematic pipeline uses ambient occlusion, depth of field, bloom, film grain, vignette, color grading, and ACES tone mapping.
 
