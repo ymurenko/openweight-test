@@ -7,6 +7,7 @@ import { createCrashedHarvester, loadHarvesterModel } from './harvester.js';
 import { createMountainRange } from './mountains.js';
 import { DebrisField } from './physics.js';
 import {
+  attackHasLineOfSight,
   attackHitsPlayer,
   clamp,
   horizontalDistance,
@@ -308,7 +309,9 @@ function updateAttacks(dt) {
       debris.spawn(attack.visual.target);
       const distance = horizontalDistance(player.position, attack.target);
       cameraShake = Math.max(cameraShake, distance < 20 ? 0.28 : 0.08);
-      if (attackHitsPlayer(player.position, attack.target, ATTACK_RADIUS)) {
+      const hit = attackHitsPlayer(player.position, attack.target, ATTACK_RADIUS)
+        && attackHasLineOfSight(player.position, attack.visual.target, rockColliders);
+      if (hit) {
         damagePlayer(34);
       } else {
         survivedAttacks += 1;

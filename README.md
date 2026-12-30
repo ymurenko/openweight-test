@@ -21,9 +21,9 @@ Open the local address printed by the server. The server uses Node's built-in HT
 - **Space** — jump when grounded; land on terrain, rock, or harvester surfaces
 - **Esc** — release the pointer and pause
 
-A sandworm marks its strike area with a pulsing ring and a directional distance readout. The supplied Dune Sandworm glTF is rotated upright, centered, and scaled to the attack area; its long body extends below the sand during the same timed pop-up. The model has no animation clips, so its mouth and body pose remain static while the whole worm rises and falls. Move outside the ring as the worm makes its pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter. Each impact also releases a bounded pool of Cannon-es debris that falls and collides with the ground.
+A sandworm marks its strike area with a pulsing ring and a directional distance readout. The supplied Dune Sandworm glTF is rotated upright, centered, and scaled to the attack area; its long body extends below the sand during the same timed pop-up. The model has no animation clips, so its mouth and body pose remain static while the whole worm rises and falls. Move outside the ring as the worm makes its pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter. A hit also requires an unobstructed line from the worm's terrain-level target to the player, so rocks and the harvester hull block attacks. Each impact releases a bounded pool of Cannon-es debris that falls and collides with the ground.
 
-A crashed spice harvester landmark rests west of the spawn area, tilted and partially buried in the sand. Its supplied glTF is normalized to a 42-unit length and uses a lightweight oriented hull for blocking and landing. The browser asset is an offline, vertex-clustered derivative of the original model, merged into seven material batches with its base-color textures retained.
+A crashed spice harvester landmark rests west of the spawn area, tilted and partially buried in the sand. Its supplied glTF is normalized to a 42-unit length and uses a lightweight oriented hull with a convex side outline and triangle landing surfaces. Jump with a higher arc to reach its roof. The browser asset is an offline, vertex-clustered derivative of the original model, merged into seven material batches with its base-color textures retained.
 
 The optional performance monitor in the upper-left shows FPS and frame time; click it to cycle panels. The cinematic pipeline uses ambient occlusion, depth of field, bloom, film grain, vignette, color grading, and ACES tone mapping.
 
@@ -47,7 +47,7 @@ This work is based on "DUNE – Spice Harvester" (https://sketchfab.com/3d-model
 - `src/worm.js` — glTF loading/normalization, warning markers, sandworm pop-ups, and dust animation
 - `assets/sandworm/` — reviewed local glTF, geometry buffer, textures, and CC-BY-4.0 license notice
 - `assets/spice-harvester/` — reviewed compact harvester glTF, geometry buffer, base-color textures, and CC-BY-4.0 license notice
-- `src/game-logic.js` — pure movement, terrain/rock collision, and jump helpers
+- `src/game-logic.js` — pure movement, terrain/rock collision, jumping, and attack line-of-sight helpers
 - `progress_log.md` — milestone status and verification log
 - `test/` — Node built-in tests
 

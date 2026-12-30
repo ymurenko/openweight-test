@@ -8,7 +8,11 @@ import {
   makeHarvesterHull,
   normalizeHarvesterModel,
 } from '../src/harvester.js';
-import { updatePlayerMotion } from '../src/game-logic.js';
+import {
+  attackHasLineOfSight,
+  jumpPlayer,
+  updatePlayerMotion,
+} from '../src/game-logic.js';
 
 function createSourceModel() {
   const source = new THREE.Group();
@@ -88,6 +92,92 @@ test('harvester hull provides landing support to the existing movement solver', 
   assert.equal(player.position.y, 4);
   assert.equal(player.grounded, true);
   assert.equal(player.verticalVelocity, 0);
+});
+
+test('a grounded jump can land on top of the harvester hull', () => {
+  const hull = makeHarvesterHull(
+    new THREE.Matrix4(),
+    new THREE.Box3(new THREE.Vector3(-2, 0, -2), new THREE.Vector3(2, 14, 2)),
+  );
+  const player = {
+    position: new THREE.Vector3(0, 0, 5),
+    verticalVelocity: 0,
+    grounded: true,
+  };
+  assert.equal(jumpPlayer(player), true);
+  let landedOnTop = false;
+  for (let frame = 0; frame < 360; frame += 1) {
+    const direction = player.position.z > 0 ? { x: 0, z: -1 } : { x: 0, z: 0 };
+    updatePlayerMotion(player, {
+      dt: 1 / 60,
+      direction,
+      speed: 3,
+      colliders: [hull],
+      heightAt: () => 0,
+    });
+    if (player.grounded && player.position.y >= 13.9) {
+      landedOnTop = true;
+      break;
+    }
+    if (frame > 60 && player.grounded && player.position.y < 1) break;
+  }
+  assert.equal(landedOnTop, true);
+  assert.ok(Math.abs(player.position.y - 14) < 1e-8);
+});
+
+test('a grounded jump can land on a tilted harvester hull', () => {
+  const matrix = new THREE.Matrix4().makeRotationFromEuler(
+    new THREE.Euler(-0.09, -0.65, 0.16),
+  );
+  const hull = makeHarvesterHull(
+    matrix,
+    new THREE.Box3(new THREE.Vector3(-2, 0, -2), new THREE.Vector3(2, 12, 2)),
+  );
+  const start = new THREE.Vector3(0, 0, 5).applyMatrix4(matrix);
+  const center = new THREE.Vector3(0, 0, 0).applyMatrix4(matrix);
+  const direction = new THREE.Vector3(center.x - start.x, 0, center.z - start.z).normalize();
+  const player = {
+    position: new THREE.Vector3(start.x, 0, start.z),
+    verticalVelocity: 0,
+    grounded: true,
+  };
+  assert.equal(jumpPlayer(player), true);
+  let landedOnTop = false;
+  for (let frame = 0; frame < 360; frame += 1) {
+    updatePlayerMotion(player, {
+      dt: 1 / 60,
+      direction: { x: direction.x, z: direction.z },
+      speed: 3,
+      colliders: [hull],
+      heightAt: () => 0,
+    });
+    if (player.grounded && player.position.y > 5) {
+      landedOnTop = true;
+      break;
+    }
+    if (frame > 60 && player.grounded && player.position.y < 1) break;
+  }
+  assert.equal(landedOnTop, true);
+});
+
+test('the crashed harvester blocks sandworm line of sight through its hull', () => {
+  const template = normalizeHarvesterModel(createSourceModel());
+  const { group, colliders } = createCrashedHarvester(template, {
+    site: { x: 0, z: 0, yaw: 0.4, pitch: -0.1, roll: 0.2, bury: 1.5 },
+    heightAt: () => 5,
+  });
+  try {
+    group.updateMatrixWorld(true);
+    const target = group.localToWorld(new THREE.Vector3(0, 0, 30));
+    const player = group.localToWorld(new THREE.Vector3(0, 0, -30));
+    target.y = 5;
+    player.y = 5;
+    assert.equal(attackHasLineOfSight(player, target, colliders), false);
+    assert.equal(attackHasLineOfSight(player, target, []), true);
+  } finally {
+    disposeObject(group);
+    disposeObject(template);
+  }
 });
 
 test('harvester hull blocks shallow and deep horizontal entries without tunneling', () => {

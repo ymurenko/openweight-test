@@ -166,5 +166,15 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Syntax checks, `git diff --check`, real glTF parsing, and HTTP checks passed. The game, glTF, binary, and JPEG texture routes returned 200 with the expected content types.
 - **[not tested]** Browser/WebGL visual review of the harvester’s scale, crash pose, textures, and collision feel. M3 sub-task 3 has not been started.
 
+### Harvester landing and sandworm cover — 2026-12-30
+
+- Increased grounded jump speed from 10 to 24 so the player can reach the harvester roof; gravity, grounded-only jumping, and triangle-based landing rules are unchanged.
+- Added a convex XZ outline for the closed harvester hull to keep side collision reliable with its tilted pose, while retaining the oriented triangles for landing support.
+- Preserved attack timing, warning rings, debris, and horizontal hit radius. A hit now also requires line of sight from the worm’s terrain-level visual target to the player’s mid-body; rock triangles and the harvester hull block that segment.
+- Added regressions for ground-to-roof jumps, tilted-hull landing, triangle occlusion, elevated sight lines, and the crashed harvester blocking an attack through its hull.
+- **[tested]** Real optimized glTF inspection passed: a grounded jump landed on the harvester at approximately Y=13.99, and a terrain-level attack ray through its hull was blocked.
+- **[tested]** Full `npm test`: 43 passed, 0 failed. Syntax checks and `git diff --check` passed. A 600-update real-environment movement inspection remained finite and completed in 4.7 ms.
+- **[not tested]** Browser/WebGL visual review of jump feel, hull alignment, and attack occlusion; no browser is installed in this environment.
+
 - M1 and M2 originally required no external textures, HDRIs, or models. The sandworm and harvester glTFs are separately reviewed external assets with their licenses and attribution included.
 - Any future external asset requires a separate license and safety review.

@@ -1,6 +1,8 @@
 export const PLAYER_RADIUS = 0.42;
 export const PLAYER_HEIGHT = 1.7;
-export const JUMP_SPEED = 10;
+// The high arc is needed to reach the crashed harvester's roof while retaining
+// the same gravity, grounded jump, and landing rules as other surfaces.
+export const JUMP_SPEED = 24;
 export const GRAVITY = 18;
 
 const GROUND_TOLERANCE = 0.18;
@@ -32,6 +34,84 @@ export function horizontalDistance(first, second) {
 
 export function attackHitsPlayer(playerPosition, targetPosition, radius) {
   return horizontalDistance(playerPosition, targetPosition) <= radius;
+}
+
+const SEGMENT_EPSILON = 1e-7;
+
+function segmentIntersectsBox(start, end, box) {
+  let minimum = 0;
+  let maximum = 1;
+  for (const axis of ['x', 'y', 'z']) {
+    const min = axis === 'x' ? box.minX : axis === 'y' ? box.minY : box.minZ;
+    const max = axis === 'x' ? box.maxX : axis === 'y' ? box.maxY : box.maxZ;
+    const delta = end[axis] - start[axis];
+    if (Math.abs(delta) < 1e-12) {
+      if (start[axis] < min || start[axis] > max) return false;
+      continue;
+    }
+    let near = (min - start[axis]) / delta;
+    let far = (max - start[axis]) / delta;
+    if (near > far) [near, far] = [far, near];
+    minimum = Math.max(minimum, near);
+    maximum = Math.min(maximum, far);
+    if (minimum > maximum) return false;
+  }
+  return maximum > SEGMENT_EPSILON && minimum < 1 - SEGMENT_EPSILON;
+}
+
+function segmentIntersectsTriangle(start, end, ax, ay, az, bx, by, bz, cx, cy, cz) {
+  const direction = { x: end.x - start.x, y: end.y - start.y, z: end.z - start.z };
+  const edge1 = { x: bx - ax, y: by - ay, z: bz - az };
+  const edge2 = { x: cx - ax, y: cy - ay, z: cz - az };
+  const p = {
+    x: direction.y * edge2.z - direction.z * edge2.y,
+    y: direction.z * edge2.x - direction.x * edge2.z,
+    z: direction.x * edge2.y - direction.y * edge2.x,
+  };
+  const determinant = edge1.x * p.x + edge1.y * p.y + edge1.z * p.z;
+  if (Math.abs(determinant) < 1e-10) return false;
+  const inverse = 1 / determinant;
+  const offset = { x: start.x - ax, y: start.y - ay, z: start.z - az };
+  const u = (offset.x * p.x + offset.y * p.y + offset.z * p.z) * inverse;
+  if (u < -SEGMENT_EPSILON || u > 1 + SEGMENT_EPSILON) return false;
+  const q = {
+    x: offset.y * edge1.z - offset.z * edge1.y,
+    y: offset.z * edge1.x - offset.x * edge1.z,
+    z: offset.x * edge1.y - offset.y * edge1.x,
+  };
+  const v = (direction.x * q.x + direction.y * q.y + direction.z * q.z) * inverse;
+  if (v < -SEGMENT_EPSILON || u + v > 1 + SEGMENT_EPSILON) return false;
+  const distance = (edge2.x * q.x + edge2.y * q.y + edge2.z * q.z) * inverse;
+  return distance > SEGMENT_EPSILON && distance < 1 - SEGMENT_EPSILON;
+}
+
+function segmentHitsCollider(start, end, rock) {
+  if (!segmentIntersectsBox(start, end, rock)) return false;
+  if (!rock.triangles) return true;
+  const triangles = rock.triangles;
+  for (let offset = 0; offset < triangles.length; offset += 9) {
+    if (segmentIntersectsTriangle(
+      start, end,
+      triangles[offset], triangles[offset + 1], triangles[offset + 2],
+      triangles[offset + 3], triangles[offset + 4], triangles[offset + 5],
+      triangles[offset + 6], triangles[offset + 7], triangles[offset + 8],
+    )) return true;
+  }
+  return false;
+}
+
+export function attackHasLineOfSight(playerPosition, targetPosition, colliders = []) {
+  const start = {
+    x: targetPosition.x,
+    y: targetPosition.y ?? 0,
+    z: targetPosition.z,
+  };
+  const end = {
+    x: playerPosition.x,
+    y: (playerPosition.y ?? 0) + PLAYER_HEIGHT * 0.5,
+    z: playerPosition.z,
+  };
+  return !colliders.some((rock) => segmentHitsCollider(start, end, rock));
 }
 
 export function jumpPlayer(player) {
@@ -121,6 +201,69 @@ function closestTriangleEdge(px, pz, ax, az, bx, bz, cx, cz, result, edge) {
   result.z = bestZ;
   result.distance = bestDistance;
   result.inside = inside;
+}
+
+function pointInPolygon(x, z, polygon) {
+  let inside = false;
+  for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
+    const a = polygon[index];
+    const b = polygon[previous];
+    if ((a.z > z) !== (b.z > z)
+      && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function closestPolygonEdge(x, z, polygon, result, edge) {
+  let bestDistance = Infinity;
+  for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
+    const a = polygon[previous];
+    const b = polygon[index];
+    closestEdge2D(x, z, a.x, a.z, b.x, b.z, edge);
+    if (edge.distance < bestDistance) {
+      bestDistance = edge.distance;
+      result.x = edge.x;
+      result.z = edge.z;
+    }
+  }
+  result.distance = bestDistance;
+  result.inside = pointInPolygon(x, z, polygon);
+}
+
+function resolveSolidPolygonCollision(position, x, z, rock) {
+  const polygon = rock.solidPolygon;
+  const closest = { x: 0, z: 0, distance: 0, inside: false };
+  const edge = { x: 0, z: 0, distance: 0 };
+  closestPolygonEdge(x, z, polygon, closest, edge);
+  if (!closest.inside && closest.distance >= PLAYER_RADIUS) return { x, z };
+
+  let dx = closest.inside ? closest.x - x : x - closest.x;
+  let dz = closest.inside ? closest.z - z : z - closest.z;
+  if (!pointInPolygon(position.x, position.z, polygon)) {
+    const previousDx = position.x - closest.x;
+    const previousDz = position.z - closest.z;
+    const candidateDx = x - closest.x;
+    const candidateDz = z - closest.z;
+    if (previousDx * previousDx + previousDz * previousDz > 1e-16
+      && candidateDx * previousDx + candidateDz * previousDz <= 0) {
+      dx = previousDx;
+      dz = previousDz;
+    }
+  }
+  let length = Math.hypot(dx, dz);
+  if (length < 1e-8) {
+    const center = polygon.reduce((sum, point) => ({ x: sum.x + point.x, z: sum.z + point.z }), { x: 0, z: 0 });
+    dx = closest.x - center.x / polygon.length;
+    dz = closest.z - center.z / polygon.length;
+    length = Math.hypot(dx, dz);
+  }
+  if (length < 1e-8) return { x, z };
+  return {
+    x: closest.x + (dx / length) * PLAYER_RADIUS,
+    z: closest.z + (dz / length) * PLAYER_RADIUS,
+  };
 }
 
 function resolveTriangleRockCollisions(position, x, z, rock, previousOutside = false) {
@@ -217,12 +360,16 @@ function resolveRockCollisions(position, x, z, colliders) {
       if ((currentSurface !== -Infinity && position.y >= currentSurface - ROCK_TOP_TOLERANCE)
         || (candidateSurface !== -Infinity && position.y >= candidateSurface - ROCK_TOP_TOLERANCE)) continue;
 
-      // Closed landmarks can be entered from inside. Escape that case through
-      // the nearest face; open triangle rocks keep their precise empty-corner
-      // behavior and use the triangle resolver for all other entries.
-      const insideSolid = Boolean(rock.solid) && currentSurface !== -Infinity;
+      // A closed hull's convex outline remains reliable even when its visual
+      // pose is tilted. Open triangle rocks keep their empty-corner behavior.
+      if (rock.solid && rock.solidPolygon) {
+        const resolved = resolveSolidPolygonCollision(position, x, z, rock);
+        x = resolved.x;
+        z = resolved.z;
+        continue;
+      }
 
-      if (!rock.triangles || insideSolid) {
+      if (!rock.triangles) {
         const closestX = clamp(x, rock.minX, rock.maxX);
         const closestZ = clamp(z, rock.minZ, rock.maxZ);
         const dx = x - closestX;

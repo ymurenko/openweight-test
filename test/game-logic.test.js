@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  attackHasLineOfSight,
   attackHitsPlayer,
   clamp,
   horizontalDistance,
@@ -39,6 +40,30 @@ test('attack collision uses horizontal distance', () => {
   assert.equal(horizontalDistance(player, target), 5);
   assert.equal(attackHitsPlayer(player, target, 5), true);
   assert.equal(attackHitsPlayer(player, target, 4.9), false);
+});
+
+test('sandworm attacks require line of sight through solid cover', () => {
+  const rock = { minX: -1, maxX: 1, minY: 0, maxY: 2, minZ: -1, maxZ: 1 };
+  const target = { x: -3, y: 0, z: 0 };
+  const player = { x: 3, y: 0, z: 0 };
+  assert.equal(attackHasLineOfSight(player, target, [rock]), false);
+  assert.equal(attackHasLineOfSight(player, target, []), true);
+  assert.equal(attackHasLineOfSight({ ...player, y: 10 }, target, [rock]), true);
+});
+
+test('sandworm line of sight follows triangles instead of rectangular bounds', () => {
+  const rock = {
+    minX: 0,
+    maxX: 2,
+    minY: 0,
+    maxY: 2,
+    minZ: 0,
+    maxZ: 0,
+    triangles: [0, 0, 0, 2, 0, 0, 0, 2, 0],
+  };
+  const target = { x: 1, y: 0, z: -2 };
+  assert.equal(attackHasLineOfSight({ x: 1, y: 0, z: 2 }, target, [rock]), false);
+  assert.equal(attackHasLineOfSight({ x: 1.8, y: 0, z: 2 }, { ...target, x: 1.8 }, [rock]), true);
 });
 
 test('clamp keeps the player inside the play area', () => {

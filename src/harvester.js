@@ -47,6 +47,28 @@ export async function loadHarvesterModel(url = HARVESTER_MODEL_URL) {
   return normalizeHarvesterModel(gltf.scene);
 }
 
+function convexHull2D(points) {
+  const sorted = points
+    .map((point) => ({ x: point.x, z: point.z }))
+    .sort((a, b) => a.x - b.x || a.z - b.z);
+  const cross = (origin, a, b) => (a.x - origin.x) * (b.z - origin.z)
+    - (a.z - origin.z) * (b.x - origin.x);
+  const build = (sequence) => {
+    const hull = [];
+    for (const point of sequence) {
+      while (hull.length >= 2
+        && cross(hull[hull.length - 2], hull[hull.length - 1], point) <= 0) {
+        hull.pop();
+      }
+      hull.push(point);
+    }
+    return hull;
+  };
+  const lower = build(sorted);
+  const upper = build([...sorted].reverse());
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
 // A single oriented box hull keeps the large landmark solid without sending
 // hundreds of thousands of visual triangles through the player collision loop.
 export function makeHarvesterHull(matrix, bounds) {
@@ -75,6 +97,7 @@ export function makeHarvesterHull(matrix, bounds) {
     minZ: box.min.z,
     maxZ: box.max.z,
     solid: true,
+    solidPolygon: convexHull2D(corners),
     triangles,
   };
 }
