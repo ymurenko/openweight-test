@@ -10,6 +10,7 @@ import {
   loadOrnithopterModel,
   ORNITHOPTER_ENTER_RADIUS,
   ORNITHOPTER_LENGTH,
+  LANDING_PROMPT_HEIGHT,
   OrnithopterVehicle,
 } from './ornithopter.js';
 import { DebrisField } from './physics.js';
@@ -17,6 +18,7 @@ import {
   attackHasLineOfSight,
   attackHitsPlayer,
   clamp,
+  findSafePlayerExit,
   horizontalDistance,
   jumpPlayer,
   movementDirection,
@@ -33,7 +35,8 @@ import { createSandTexture } from './textures.js';
 import {
   ATTACK_DURATION,
   ATTACK_RADIUS,
-  loadSandwormModel,
+  ATTACK_INTERVAL_MAX,
+  ATTACK_INTERVAL_MIN,
   SandwormVisual,
   WARNING_DURATION,
 } from './worm.js';
@@ -54,13 +57,14 @@ const threatLabel = document.querySelector('#threat');
 const messageLabel = document.querySelector('#message');
 const loadingLabel = document.querySelector('#loading');
 const damageFlash = document.querySelector('#damage-flash');
+const flightData = document.querySelector('#flight-data');
+const flightSpeed = document.querySelector('#flight-speed');
+const flightAltitude = document.querySelector('#flight-altitude');
 
-let sandwormModel;
 let harvesterModel;
 let ornithopterAsset;
 try {
-  [sandwormModel, harvesterModel, ornithopterAsset] = await Promise.all([
-    loadSandwormModel(),
+  [harvesterModel, ornithopterAsset] = await Promise.all([
     loadHarvesterModel(),
     loadOrnithopterModel(),
   ]);
@@ -145,11 +149,22 @@ const rockColliders = environment.userData.rockColliders;
 const harvester = createCrashedHarvester(harvesterModel);
 scene.add(harvester.group);
 rockColliders.push(...harvester.colliders);
-const ornithopter = new OrnithopterVehicle(ornithopterAsset, { heightAt });
+const ornithopter = new OrnithopterVehicle(ornithopterAsset, {
+  heightAt,
+  colliders: rockColliders,
+});
 scene.add(ornithopter.group);
 // The parked aircraft is solid to the walker, but is not added to the attack
 // occluders so the existing sandworm line-of-sight behavior stays unchanged.
+// Keep the walker's established fuselage-only aircraft collision. The full
+// animated hull is used separately when choosing a safe exit position.
 const movementColliders = [...rockColliders, ornithopter.collider];
+const exitColliders = [...rockColliders, ...ornithopter.colliders];
+function setOrnithopterCollidersActive(active) {
+  const index = movementColliders.indexOf(ornithopter.collider);
+  if (active && index < 0) movementColliders.push(ornithopter.collider);
+  if (!active && index >= 0) movementColliders.splice(index, 1);
+}
 const debris = new DebrisField(scene);
 
 const composer = createPostProcessing(renderer, scene, camera);
@@ -208,6 +223,7 @@ const player = {
   health: 100,
   verticalVelocity: 0,
   grounded: true,
+  moving: false,
 };
 const keys = new Set();
 const attacks = [];
@@ -218,9 +234,10 @@ let ornithopterLookPitch = -0.18;
 let started = false;
 let paused = false;
 let inOrnithopter = false;
+let exitPending = false;
 let gameOver = false;
 let pointerLocked = false;
-let attackTimer = 6;
+let attackTimer = ATTACK_INTERVAL_MIN;
 let survivedAttacks = 0;
 let messageTimer = 0;
 let walkTime = 0;
@@ -229,6 +246,13 @@ let damageFlashTimer = 0;
 let cameraShake = 0;
 
 function updateHud() {
+  const flying = inOrnithopter && ornithopter.mode === 'flying';
+  flightData.classList.toggle('hidden', !flying);
+  if (flying) {
+    const readouts = ornithopter.flightReadouts();
+    flightSpeed.textContent = readouts.speed.toFixed(0);
+    flightAltitude.textContent = readouts.altitude.toFixed(1);
+  }
   healthValue.textContent = Math.ceil(player.health);
   healthFill.style.width = `${player.health}%`;
   healthFill.style.background = player.health < 35 ? '#e66f4e' : '#e3bd82';
@@ -241,9 +265,12 @@ function updateHud() {
       jumpLabel.textContent = 'Press E to land';
       abilityDescription.textContent = 'Touchdown, then power down';
     } else if (ornithopter.mode === 'flying') {
-      abilityKey.textContent = 'WASD';
-      jumpLabel.textContent = 'ORNITHOPTER IN FLIGHT';
-      abilityDescription.textContent = 'Space / Shift climb or descend · mouse to look around';
+      const low = ornithopter.altitudeAboveGround() <= LANDING_PROMPT_HEIGHT;
+      abilityKey.textContent = low ? 'E' : 'WASD';
+      jumpLabel.textContent = low ? 'UNSAFE LANDING' : 'ORNITHOPTER IN FLIGHT';
+      abilityDescription.textContent = low
+        ? 'Find gentle ground with wing clearance'
+        : 'Space / Shift climb or descend · mouse to look around';
     } else {
       abilityKey.textContent = 'AUTO';
       jumpLabel.textContent = ornithopter.mode === 'starting'
@@ -282,17 +309,19 @@ function resetGame() {
   clearAttacks();
   debris.clear();
   inOrnithopter = false;
+  exitPending = false;
   ornithopterLookYaw = 0;
   ornithopterLookPitch = -0.18;
   ornithopter.reset();
-  if (!movementColliders.includes(ornithopter.collider)) movementColliders.push(ornithopter.collider);
+  setOrnithopterCollidersActive(true);
   player.position.set(0, heightAt(0, 18), 18);
   player.health = 100;
   player.verticalVelocity = 0;
   player.grounded = true;
+  player.moving = false;
   yaw = 0;
   pitch = 0;
-  attackTimer = 6;
+  attackTimer = ATTACK_INTERVAL_MIN;
   survivedAttacks = 0;
   messageTimer = 0;
   damageFlashTimer = 0;
@@ -303,7 +332,7 @@ function resetGame() {
   threatLabel.classList.remove('active');
   messageLabel.textContent = '';
   startScreen.querySelector('.eyebrow').textContent = 'A FIRST-PERSON DESERT EXPERIENCE';
-  startScreen.querySelector('.intro').innerHTML = 'Walk the dunes. Watch the ground.<br />When a worm surfaces, get clear.';
+  startScreen.querySelector('.intro').innerHTML = 'Walk the dunes. Watch the ground.<br />When dust rises, keep moving.';
   startButton.innerHTML = 'ENTER THE DESERT <span>→</span>';
   updateHud();
 }
@@ -323,6 +352,7 @@ function startGame() {
 function endGame() {
   started = false;
   inOrnithopter = false;
+  exitPending = false;
   gameOver = true;
   paused = false;
   keys.clear();
@@ -340,6 +370,7 @@ function enterOrnithopter() {
   if (horizontalDistance(player.position, ornithopter.position) > ORNITHOPTER_ENTER_RADIUS) return;
   if (!ornithopter.enter()) return;
   inOrnithopter = true;
+  exitPending = false;
   // Remove active worms instead of freezing them mid-strike. The attack timer
   // stays paused and resumes with its remaining delay after the player exits.
   clearAttacks();
@@ -349,8 +380,7 @@ function enterOrnithopter() {
   ornithopterLookPitch = -0.18;
   yaw = ornithopter.yaw - Math.PI / 2;
   pitch = ornithopterLookPitch;
-  const colliderIndex = movementColliders.indexOf(ornithopter.collider);
-  if (colliderIndex >= 0) movementColliders.splice(colliderIndex, 1);
+  setOrnithopterCollidersActive(false);
   keys.clear();
   player.verticalVelocity = 0;
   player.grounded = false;
@@ -358,18 +388,32 @@ function enterOrnithopter() {
 }
 
 function exitOrnithopter() {
-  inOrnithopter = false;
   const forward = ornithopter.forwardVector();
-  player.position.copy(ornithopter.position).addScaledVector(
-    forward, -(ORNITHOPTER_LENGTH * 0.65 + 2),
-  );
-  player.position.y = heightAt(player.position.x, player.position.z);
+  setOrnithopterCollidersActive(true);
+  const exitPosition = findSafePlayerExit({
+    origin: ornithopter.position,
+    forward,
+    colliders: exitColliders,
+    heightAt,
+    playArea: PLAY_AREA,
+    distance: ORNITHOPTER_LENGTH * 0.65 + 2,
+  });
+  if (!exitPosition) {
+    // Keep the cockpit view and retry on the next power-down frame. An
+    // unchecked fallback could place the walker inside a rock or hull.
+    exitPending = true;
+    showMessage('NO SAFE EXIT — SEARCHING FOR CLEAR GROUND', 2);
+    return;
+  }
+  exitPending = false;
+  inOrnithopter = false;
+  player.position.copy(exitPosition);
   player.verticalVelocity = 0;
   player.grounded = true;
+  player.moving = false;
   yaw = ornithopter.yaw - Math.PI / 2;
   pitch = 0;
   keys.clear();
-  if (!movementColliders.includes(ornithopter.collider)) movementColliders.push(ornithopter.collider);
   showMessage('ORNITHOPTER LANDED — POWERING DOWN', 3);
 }
 
@@ -380,9 +424,9 @@ function tryJump() {
 
 function spawnAttack() {
   const target = player.position.clone();
-  const visual = new SandwormVisual(scene, target, sandwormModel);
+  const visual = new SandwormVisual(scene, target);
   attacks.push({ target, visual, age: 0, struck: false });
-  threatLabel.textContent = 'SANDWORM SURFACING — MOVE!';
+  threatLabel.textContent = 'DUST CLOUD RISING — KEEP MOVING';
 }
 
 function damagePlayer(amount) {
@@ -412,10 +456,22 @@ function updateAttacks(dt) {
     threatLabel.classList.remove('active');
     return;
   }
-  attackTimer -= dt;
-  if (attackTimer <= 0 && attacks.length < 2) {
-    spawnAttack();
-    attackTimer = 10 + Math.random() * 5;
+  if (!player.moving) {
+    // Standing still is a complete defense, not merely reduced damage. Cancel
+    // a warning before it can erupt if the walker stops during the telegraph.
+    for (let index = attacks.length - 1; index >= 0; index -= 1) {
+      const attack = attacks[index];
+      if (attack.struck) continue;
+      attack.visual.dispose();
+      attacks.splice(index, 1);
+    }
+  } else if (attacks.length === 0) {
+    attackTimer -= dt;
+    if (attackTimer <= 0) {
+      spawnAttack();
+      attackTimer = ATTACK_INTERVAL_MIN + Math.random()
+        * (ATTACK_INTERVAL_MAX - ATTACK_INTERVAL_MIN);
+    }
   }
 
   for (let index = attacks.length - 1; index >= 0; index -= 1) {
@@ -427,13 +483,14 @@ function updateAttacks(dt) {
       debris.spawn(attack.visual.target);
       const distance = horizontalDistance(player.position, attack.target);
       cameraShake = Math.max(cameraShake, distance < 20 ? 0.28 : 0.08);
-      const hit = attackHitsPlayer(player.position, attack.target, ATTACK_RADIUS)
-        && attackHasLineOfSight(player.position, attack.visual.target, rockColliders);
+      const hit = attackHitsPlayer(
+        player.position, attack.target, ATTACK_RADIUS, player.moving,
+      ) && attackHasLineOfSight(player.position, attack.visual.target, rockColliders);
       if (hit) {
         damagePlayer(34);
       } else {
         survivedAttacks += 1;
-        showMessage('SURVIVED — THE WORM PASSES', 2);
+        showMessage('SURVIVED — THE DUST SETTLES', 2);
         updateHud();
       }
     }
@@ -445,7 +502,7 @@ function updateAttacks(dt) {
 
   const warningAttack = attacks.find((attack) => !attack.struck);
   threatLabel.textContent = warningAttack
-    ? `SANDWORM SURFACING — ${threatDirection(warningAttack)}`
+    ? `DUST CLOUD RISING — KEEP MOVING · ${threatDirection(warningAttack)}`
     : '';
   threatLabel.classList.toggle('active', Boolean(warningAttack));
 }
@@ -483,10 +540,11 @@ function updatePlayer(dt) {
     dt, inOrnithopter ? flightControlsFromKeys(keys) : {},
   );
   if (inOrnithopter) {
+    player.moving = false;
     player.position.copy(ornithopter.position);
     if (event === 'liftoff') showMessage('LIFTOFF — LANDING GEAR RETRACTING', 2);
     if (event === 'took-off') showMessage('AIRBORNE — W/S THRUST · A/D TURN · SPACE/SHIFT ALTITUDE', 3);
-    if (event === 'landed') {
+    if (event === 'landed' || exitPending) {
       exitOrnithopter();
       updateHud();
       return;
@@ -503,6 +561,8 @@ function updatePlayer(dt) {
   const direction = movementDirection(keys, yaw);
   const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 11 : 6.5;
   const moving = direction.x !== 0 || direction.z !== 0;
+  const previousX = player.position.x;
+  const previousZ = player.position.z;
   updatePlayerMotion(player, {
     dt,
     direction,
@@ -511,6 +571,7 @@ function updatePlayer(dt) {
     heightAt,
     playArea: PLAY_AREA,
   });
+  player.moving = Math.hypot(player.position.x - previousX, player.position.z - previousZ) > 0.002;
   if (moving && player.grounded) walkTime += dt * speed;
   const bob = moving && player.grounded ? Math.sin(walkTime) * 0.045 : 0;
   camera.position.set(player.position.x, player.position.y + 1.7 + bob, player.position.z);
@@ -591,7 +652,14 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyE' && !event.repeat && started && !paused) {
     if (inOrnithopter) {
       if (ornithopter.requestLanding()) showMessage('TOUCHDOWN — CONTROLS RELEASED', 2);
-      else if (ornithopter.mode === 'flying') showMessage('DESCEND CLOSER TO LAND', 1.5);
+      else if (ornithopter.mode === 'flying') {
+        showMessage(
+          ornithopter.altitudeAboveGround() <= LANDING_PROMPT_HEIGHT
+            ? 'UNSAFE LANDING — FIND GENTLER GROUND'
+            : 'DESCEND CLOSER TO LAND',
+          1.5,
+        );
+      }
     } else {
       enterOrnithopter();
     }

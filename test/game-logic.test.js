@@ -4,6 +4,7 @@ import {
   attackHasLineOfSight,
   attackHitsPlayer,
   clamp,
+  findSafePlayerExit,
   horizontalDistance,
   JUMP_SPEED,
   jumpPlayer,
@@ -41,6 +42,36 @@ test('attack collision uses horizontal distance', () => {
   assert.equal(horizontalDistance(player, target), 5);
   assert.equal(attackHitsPlayer(player, target, 5), true);
   assert.equal(attackHitsPlayer(player, target, 4.9), false);
+  assert.equal(attackHitsPlayer(player, target, 5, false), false,
+    'a stationary walker is never hit by a strike');
+});
+
+test('player exit placement searches around blocking aircraft geometry', () => {
+  const rock = { minX: -25, maxX: -15, minY: 0, maxY: 3, minZ: -2, maxZ: 2 };
+  const exit = findSafePlayerExit({
+    origin: { x: 0, y: 0, z: 0 },
+    forward: { x: 1, z: 0 },
+    colliders: [rock],
+    heightAt: () => 0,
+    playArea: 100,
+  });
+  assert.ok(!(exit.x > rock.minX && exit.x < rock.maxX
+    && exit.z > rock.minZ && exit.z < rock.maxZ), 'the exit is not inside the obstacle');
+  assert.ok(Math.hypot(exit.x, exit.z) >= 21.5);
+});
+
+test('player exit placement refuses an obstructed fallback', () => {
+  const enclosure = {
+    minX: -10000, maxX: 10000, minY: -1, maxY: 10, minZ: -10000, maxZ: 10000,
+  };
+  const exit = findSafePlayerExit({
+    origin: { x: 0, y: 0, z: 0 },
+    forward: { x: 1, z: 0 },
+    colliders: [enclosure],
+    heightAt: () => 0,
+    playArea: 100,
+  });
+  assert.equal(exit, null, 'no unsafe position is returned when every candidate is blocked');
 });
 
 test('sandworm attacks require line of sight through solid cover', () => {

@@ -32,8 +32,10 @@ export function horizontalDistance(first, second) {
   return Math.hypot(first.x - second.x, first.z - second.z);
 }
 
-export function attackHitsPlayer(playerPosition, targetPosition, radius) {
-  return horizontalDistance(playerPosition, targetPosition) <= radius;
+export function attackHitsPlayer(playerPosition, targetPosition, radius, moving = true) {
+  // A stationary walker is outside the attack's damage check. The dust warning
+  // still plays, but standing still is always a safe way to avoid a strike.
+  return moving && horizontalDistance(playerPosition, targetPosition) <= radius;
 }
 
 const SEGMENT_EPSILON = 1e-7;
@@ -155,6 +157,13 @@ function rockSurfaceAt(rock, x, z, margin = 0) {
     surface = Math.max(surface, u * ay + v * by + w * cy);
   }
   return surface;
+}
+
+// Expose the same triangle-accurate surface query to other vehicles. Keeping
+// this here prevents the ornithopter from treating a rock's rectangular bounds
+// as an invisible flat landing platform.
+export function colliderSurfaceAt(collider, x, z, margin = 0) {
+  return rockSurfaceAt(collider, x, z, margin);
 }
 
 function closestEdge2D(px, pz, ax, az, bx, bz, result) {
@@ -450,6 +459,58 @@ function resolveHorizontalMovement(position, targetX, targetZ, colliders, playAr
     z = clamp(resolved.z, -playArea, playArea);
   }
   return { x, z };
+}
+
+export function findSafePlayerExit({
+  origin,
+  forward,
+  colliders,
+  heightAt,
+  playArea = Infinity,
+  distance = 21.5,
+}) {
+  const length = Math.hypot(forward.x, forward.z) || 1;
+  const back = { x: -forward.x / length, z: -forward.z / length };
+  const angles = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2,
+    -Math.PI / 2, Math.PI, Math.PI * 0.75, -Math.PI * 0.75];
+  for (const offset of [0, 6, 12, 20, 32, 48, 64, 80, 96, 128]) {
+    for (const angle of angles) {
+      const cosine = Math.cos(angle);
+      const sine = Math.sin(angle);
+      const direction = {
+        x: back.x * cosine - back.z * sine,
+        z: back.x * sine + back.z * cosine,
+      };
+      const x = origin.x + direction.x * (distance + offset);
+      const z = origin.z + direction.z * (distance + offset);
+      const y = heightAt(x, z);
+      if (!Number.isFinite(y)) continue;
+      const player = {
+        position: { x, y, z },
+        verticalVelocity: 0,
+        grounded: true,
+      };
+      updatePlayerMotion(player, {
+        dt: 0,
+        direction: { x: 0, z: 0 },
+        speed: 0,
+        colliders,
+        heightAt,
+        playArea,
+      });
+      const correction = Math.hypot(player.position.x - x, player.position.z - z);
+      const verticalChange = Math.abs(player.position.y - y);
+      if (player.grounded && correction < 0.05 && verticalChange < 0.75
+        && Number.isFinite(player.position.x)
+        && Number.isFinite(player.position.y)
+        && Number.isFinite(player.position.z)) {
+        return player.position;
+      }
+    }
+  }
+  // Do not teleport into an obstructed fallback pose. The caller can keep the
+  // player in the cockpit and retry after the aircraft has powered down.
+  return null;
 }
 
 export function updatePlayerMotion(player, {

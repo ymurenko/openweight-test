@@ -246,5 +246,16 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Full `npm test`: 53 passed, 0 failed, including real glTF flying-pose pivot sampling, camera world-space transforms, and increased-speed regressions. Syntax checks and `git diff --check` passed. On isolated port 3005, the game, flight module, glTF, and binary routes returned HTTP 200.
 - **[not tested]** Browser/WebGL review of the new camera composition and higher-speed handling remains pending because no browser is installed.
 
+### Ornithopter collision, landing, and dust attacks — 2026-12-31
+
+- Added speed and altitude-above-ground instruments during flight while preserving the established stage timing, descent response, camera orbit, and prompt-driven manual landing.
+- Reused the player's rock and crashed-harvester colliders for the aircraft. Added animation-aware port/starboard wing boxes, triangle narrow-phase contact, closed-hull containment checks, and previous-to-current motion rollback for side impacts so rotated harvester AABB corners do not create phantom obstacles.
+- Added surface-aligned parking and landing with a 10° combined-tilt cap, 0.35 units of leg allowance, wing clearance, and support on terrain or collision geometry during parked, touchdown, and power-down states. Spawn selection now requires a naturally safe pose rather than disguising a steep site with clamped attitude.
+- Replaced sandworm pop-up rendering with warning rings, 240 soft dust particles, and an expanding fading billboard cloud. The cloud is 56 units wide versus the harvester's 42-unit length; attacks use 18–26 second cooldowns with at most one active warning. Stationary players cancel unstruck warnings and cannot take strike damage.
+- Added safe player-exit search with no unchecked fallback; obstructed exits remain in the cockpit and retry. The walker retains fuselage-only aircraft collision, while exit validation checks the full animated hull.
+- **[tested]** Full `npm test`: 62 passed, 0 failed. Syntax checks and `git diff --check` passed.
+- **[tested]** Real ornithopter/environment inspection found a naturally safe spawn and completed takeoff, manual touchdown, power-down, and parked support checks with finite transforms and no residual terrain penetration. A 120-frame real-asset flight benchmark completed with finite poses, and approaches from four directions were stopped by the real harvester hull.
+- **[not tested]** Browser/WebGL visual, dust-effect, performance, and handling review remains pending because no browser is installed.
+
 - M1 and M2 originally required no external textures, HDRIs, or models. The sandworm, harvester, and ornithopter glTFs are separately reviewed external assets with their licenses and attribution included.
 - Any future external asset requires a separate license and safety review.

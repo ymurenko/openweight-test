@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { updatePlayerMotion } from '../src/game-logic.js';
+import { makeHarvesterHull } from '../src/harvester.js';
 import {
   FLIGHT_SPEED,
   flightControlsFromKeys,
@@ -12,6 +13,7 @@ import {
   ORNITHOPTER_LENGTH,
   START_DURATION,
   LIFTOFF_DURATION,
+  MAX_LANDING_TILT,
 } from '../src/ornithopter.js';
 
 function createSourceModel() {
@@ -190,6 +192,8 @@ test('ornithopter waits for start and liftoff, then flies and lands only on requ
     assert.ok(vehicle.velocity.y > 0);
 
     vehicle.position.y = 1;
+    vehicle.pitch = 0;
+    vehicle.velocity.set(0, 0, 0);
     vehicle.flightTime = 2;
     assert.equal(vehicle.update(1 / 60, { down: true }), null);
     assert.equal(vehicle.mode, 'flying', 'low altitude must not start an animation');
@@ -284,6 +288,303 @@ test('ornithopter rejects high-altitude landing and maps keyboard flight control
   }
 });
 
+function createAnimatedWingAsset() {
+  const source = new THREE.Group();
+  source.add(new THREE.Mesh(
+    new THREE.BoxGeometry(4, 2, 2),
+    new THREE.MeshStandardMaterial({ name: 'MAIN.001' }),
+  ));
+  const rotor = new THREE.Object3D();
+  rotor.name = 'WingRotor';
+  const wing = new THREE.Mesh(
+    new THREE.BoxGeometry(4, 1, 20),
+    new THREE.MeshStandardMaterial({ name: 'BLADES' }),
+  );
+  rotor.add(wing);
+  source.add(rotor);
+  const duration = 33.79166793823242;
+  const times = [0, 11, 16, 18, 28, duration];
+  const values = [];
+  for (const angle of [0, 0, Math.PI / 2, Math.PI, Math.PI * 1.5, Math.PI * 2]) {
+    const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+    values.push(quaternion.x, quaternion.y, quaternion.z, quaternion.w);
+  }
+  const clip = new THREE.AnimationClip('wing-flight', duration, [
+    new THREE.QuaternionKeyframeTrack('WingRotor.quaternion', times, values),
+  ]);
+  return normalizeOrnithopterModel(source, [clip]);
+}
+
+test('ornithopter wing boxes follow the deployed animation pose', () => {
+  const asset = createAnimatedWingAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    const parked = vehicle.wingColliders.map((collider) => ({
+      x: collider.maxX - collider.minX,
+      z: collider.maxZ - collider.minZ,
+    }));
+    vehicle.mode = 'flying';
+    vehicle.playAction('flying', THREE.LoopRepeat);
+    vehicle.mixer.update(0);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    const flying = vehicle.wingColliders.map((collider) => ({
+      x: collider.maxX - collider.minX,
+      z: collider.maxZ - collider.minZ,
+    }));
+    assert.ok(parked.every((box) => box.z > box.x));
+    assert.ok(flying.every((box) => box.x > box.z),
+      'the collision boxes rotate with the wing nodes');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('ornithopter resolves world side, top, and wing-only collisions', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 50, 0);
+    vehicle.velocity.set(36, 0, 0);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    const previous = vehicle.getFlightBounds();
+    vehicle.position.x = 18;
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    vehicle.worldColliders = [{
+      minX: 20, maxX: 25, minY: 40, maxY: 60, minZ: -20, maxZ: 20,
+    }];
+    vehicle.resolveFlightCollisions(previous);
+    assert.ok(vehicle.position.x < 18, 'the fuselage is pushed out of the obstacle');
+    assert.equal(vehicle.velocity.x, 0);
+
+    vehicle.position.set(0, 12, 0);
+    vehicle.velocity.set(0, -5, 0);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    const aboveRock = vehicle.getFlightBounds();
+    vehicle.position.y = 9;
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    vehicle.worldColliders = [{
+      minX: -5, maxX: 5, minY: 0, maxY: 10, minZ: -5, maxZ: 5,
+    }];
+    vehicle.resolveFlightCollisions(aboveRock);
+    assert.ok(vehicle.position.y >= 10, 'the aircraft lands on the obstacle top');
+    assert.equal(vehicle.velocity.y, 0);
+
+    vehicle.position.set(0, 0, -50);
+    vehicle.velocity.set(0, 0, 10);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    const beforeWingStep = vehicle.getFlightBounds();
+    vehicle.position.z = 10;
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    vehicle.worldColliders = [{
+      minX: -5, maxX: 5, minY: 4, maxY: 6, minZ: 30, maxZ: 35,
+    }];
+    vehicle.resolveFlightCollisions(beforeWingStep);
+    assert.ok(vehicle.position.z < 10, 'a wing box collides even outside the fuselage');
+    assert.equal(vehicle.velocity.z, 0);
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('oriented harvester hulls do not collide through empty AABB corners', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    const yaw = Math.PI / 4;
+    const worldHull = makeHarvesterHull(
+      new THREE.Matrix4().makeRotationY(yaw),
+      new THREE.Box3(new THREE.Vector3(-5, -2, -2), new THREE.Vector3(5, 2, 2)),
+    );
+    const aircraftHull = makeHarvesterHull(
+      new THREE.Matrix4(),
+      new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1)),
+    );
+    vehicle.fuselageHull = aircraftHull;
+    vehicle.bodyBounds = new THREE.Box3(
+      new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1),
+    );
+    vehicle.assetWingBoxes = { landed: [], flying: [] };
+    vehicle.localWingBoxes = [];
+    vehicle.worldColliders = [worldHull];
+    vehicle.heightAt = () => -100;
+    vehicle.mode = 'flying';
+    vehicle.yaw = yaw;
+    // The boxes are one unit apart in their local Z axis. Their world AABBs
+    // overlap, but the oriented solids do not.
+    vehicle.position.set(Math.sin(yaw) * 4, 0, Math.cos(yaw) * 4);
+    vehicle.velocity.set(0, 0, 0);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    const previous = vehicle.getFlightBounds();
+    const separated = vehicle.position.clone();
+    vehicle.resolveFlightCollisions(previous);
+    assert.ok(vehicle.position.distanceTo(separated) < 1e-6,
+      'overlapping world AABBs alone must not push the aircraft');
+
+    vehicle.position.set(Math.sin(yaw) * 2, 0, Math.cos(yaw) * 2);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    const beforeContact = vehicle.getFlightBounds();
+    const contactStart = vehicle.position.clone();
+    vehicle.resolveFlightCollisions(beforeContact);
+    assert.ok(vehicle.position.distanceTo(contactStart) > 0.001,
+      'actual oriented-hull contact still resolves');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('closed hull containment is detected and rolled back to the approached side', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    const worldHull = makeHarvesterHull(
+      new THREE.Matrix4(),
+      new THREE.Box3(new THREE.Vector3(-5, -5, -5), new THREE.Vector3(5, 5, 5)),
+    );
+    const aircraftHull = makeHarvesterHull(
+      new THREE.Matrix4(),
+      new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1)),
+    );
+    vehicle.fuselageHull = aircraftHull;
+    vehicle.bodyBounds = new THREE.Box3(
+      new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1),
+    );
+    vehicle.assetWingBoxes = { landed: [], flying: [] };
+    vehicle.localWingBoxes = [];
+    vehicle.worldColliders = [worldHull];
+    vehicle.heightAt = () => -100;
+    vehicle.mode = 'flying';
+    vehicle.position.set(10, 0, 0);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    const previous = vehicle.getFlightBounds();
+    const previousPosition = vehicle.position.clone();
+    vehicle.position.set(0, 0, 0);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    vehicle.resolveFlightCollisions(previous, previousPosition);
+    assert.ok(vehicle.position.x > 5, 'an enclosed aircraft is pushed back to the approached side');
+    assert.ok(Number.isFinite(vehicle.position.x + vehicle.position.y + vehicle.position.z));
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('parking search finds natural clearance instead of clamping a steep spawn', () => {
+  const asset = createAsset();
+  const vehicle = new OrnithopterVehicle(asset, {
+    site: { x: 0, z: 0, yaw: 0 },
+    heightAt: (x, z) => 0.5 * (x + z) * Math.exp(-(x * x + z * z) / 32),
+    playArea: 100,
+  });
+  try {
+    assert.ok(vehicle.spawnPose.tilt <= MAX_LANDING_TILT + 1e-6);
+    const pose = vehicle.evaluateParkingPose(
+      vehicle.spawnPose.x,
+      vehicle.spawnPose.z,
+      vehicle.spawnPose.yaw,
+      [vehicle.assetWingBoxes.landed],
+      Infinity,
+    );
+    assert.equal(pose.safe, true, 'the spawn pose is safe without a clamp fallback');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('ornithopter rejects sloped landings and rests on collision support', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 1, 0);
+    vehicle.pitch = 0;
+    vehicle.roll = 0;
+    vehicle.velocity.set(0, 0, 0);
+    vehicle.heightAt = (x) => x * 0.5;
+    assert.equal(vehicle.canRequestLanding(), false);
+    assert.equal(vehicle.requestLanding(), false);
+
+    vehicle.heightAt = () => 0;
+    vehicle.worldColliders = [{
+      minX: -5, maxX: 5, minY: 0, maxY: 5, minZ: -5, maxZ: 5,
+    }];
+    vehicle.mode = 'parked';
+    vehicle.position.set(0, 10, 0);
+    vehicle.restOnSurface();
+    assert.equal(vehicle.position.y, 5, 'parked aircraft uses rock support like the player');
+    vehicle.update(1 / 60, {});
+    assert.equal(vehicle.position.y, 5, 'parked updates preserve collision support');
+    vehicle.mode = 'powerdown';
+    vehicle.position.y = 10;
+    vehicle.update(1 / 60, {});
+    assert.equal(vehicle.position.y, 5, 'power-down maintains collision support');
+
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 10, 0);
+    vehicle.velocity.set(3, 4, 12);
+    const readouts = vehicle.flightReadouts();
+    assert.equal(readouts.speed, 13);
+    assert.equal(readouts.altitude, 5, 'altitude is above the supporting rock');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('gentle slopes align the landing pose and animation speed is capped', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 2, 0);
+    vehicle.velocity.set(0, 0, 0);
+    vehicle.heightAt = (x, z) => x * 0.1 + z * 0.05;
+    const pose = vehicle.evaluateParkingPose(
+      0, 0, 0.7, [vehicle.assetWingBoxes.landed], 3,
+    );
+    assert.equal(pose.safe, true, 'a gentle non-flat site is landable');
+    assert.ok(pose.tilt <= MAX_LANDING_TILT + 1e-6);
+    assert.ok(Math.abs(pose.pitch) > 0, 'the aircraft aligns with the slope');
+
+    vehicle.heightAt = (x, z) => x * 0.5 + z * 0.5;
+    const steep = vehicle.evaluateParkingPose(
+      0, 0, 0.7, [vehicle.assetWingBoxes.landed], 3,
+    );
+    const clamped = vehicle.evaluateParkingPose(
+      0, 0, 0.7, [vehicle.assetWingBoxes.landed], 3, { clampTilt: true },
+    );
+    assert.ok(steep.tilt > MAX_LANDING_TILT);
+    assert.equal(steep.safe, false, 'a steep natural surface is not landable');
+    assert.ok(clamped.tilt <= MAX_LANDING_TILT + 1e-6,
+      'combined pitch and roll never exceed ten degrees');
+
+    vehicle.velocity.set(0, 0, 0);
+    assert.equal(vehicle.flightAnimationRate(), 0.5);
+    vehicle.velocity.set(FLIGHT_SPEED, 0, 0);
+    assert.equal(vehicle.flightAnimationRate(), 1);
+    vehicle.velocity.set(FLIGHT_SPEED * 2, 0, 0);
+    assert.equal(vehicle.flightAnimationRate(), 1.5);
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
 test('optimized ornithopter asset retains skinned stages and a compact real fuselage hull', async () => {
   const assetUrl = new URL('../assets/ornithopter/scene.gltf', import.meta.url);
   const source = JSON.parse(readFileSync(assetUrl, 'utf8'));
@@ -342,12 +643,13 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
       assert.equal(object.material.alphaTest, 0.5);
     });
     assert.equal(vehicle.mode, 'parked');
-    assert.equal(vehicle.collider.minY, 0);
+    assert.ok(Math.abs(vehicle.position.y + asset.bodyBounds.min.y) < 1e-6,
+      'the lowest non-wing vertex rests on the support surface');
     assert.equal(vehicle.enter(), true);
     vehicle.update(START_DURATION, {});
     vehicle.update(LIFTOFF_DURATION, {});
     assert.equal(vehicle.mode, 'flying');
-    assert.ok(vehicle.position.y > 7.9);
+    assert.ok(vehicle.position.y - vehicle.takeoffGround > 7.9);
   } finally {
     if (previousProgressEvent === undefined) delete globalThis.ProgressEvent;
     else globalThis.ProgressEvent = previousProgressEvent;

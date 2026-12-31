@@ -90,6 +90,23 @@ body { background: #1b1512; }
 .survival { color: #d5b88e; font-size: 10px; letter-spacing: .14em; }
 .survival span { color: #fff0d4; font-size: 16px; margin-right: 5px; }
 
+#flight-data {
+  position: absolute;
+  top: 76px;
+  right: 32px;
+  display: flex;
+  gap: 24px;
+  padding: 10px 14px;
+  border: 1px solid rgba(211, 169, 112, .28);
+  background: rgba(29, 20, 14, .48);
+  color: #d5b88e;
+  text-align: right;
+}
+#flight-data div { display: grid; grid-template-columns: auto auto; align-items: baseline; column-gap: 7px; }
+#flight-data span { grid-column: 1 / -1; font-size: 9px; letter-spacing: .16em; }
+#flight-data strong { color: #fff0d4; font-size: 22px; font-weight: 400; line-height: 1; }
+#flight-data small { color: #c8a87d; font-size: 9px; }
+
 .hud-bottom {
   position: absolute;
   left: 32px;
@@ -191,6 +208,8 @@ button span { margin-left: 20px; font-size: 17px; }
 @media (max-width: 600px) {
   #hud { padding: 20px; }
   .hud-bottom { left: 20px; right: 20px; bottom: 20px; }
+  #flight-data { top: 64px; right: 20px; gap: 14px; padding: 8px 10px; }
+  #flight-data strong { font-size: 18px; }
   .ability-block small { display: none; }
   .brand span, .survival { display: none; }
   .overlay-card { padding: 32px 22px; }
