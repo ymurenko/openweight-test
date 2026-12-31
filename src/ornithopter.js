@@ -21,6 +21,7 @@ export const TAKEOFF_ALTITUDE = 8;
 export const LANDING_PROMPT_HEIGHT = 3;
 
 export const FLIGHT_SPEED = 36;
+const DIVE_SPEED_MULTIPLIER = 2;
 const TURN_SPEED = 1.25;
 const CLIMB_SPEED = 12;
 const DESCENT_SPEED = 10;
@@ -1325,27 +1326,46 @@ export class OrnithopterVehicle {
     this.updateCollider();
     const previousBounds = this.getFlightBounds();
     const previousPosition = this.position.clone();
-    const turn = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
+    const turnInput = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
     const forwardInput = Number(Boolean(controls.forward)) - Number(Boolean(controls.back));
+    const forwardPressed = Boolean(controls.forward || controls.back);
+    const strafing = !forwardPressed;
     const verticalInput = Number(Boolean(controls.up)) - Number(Boolean(controls.down));
+    const turn = strafing ? 0 : turnInput;
     this.yaw += turn * TURN_SPEED * dt;
 
     const forward = this.forwardVector();
-    // Nose-up climb trades airspeed for altitude. A nose-down descent trades
-    // more strongly for airspeed so descending accelerates decisively; the
-    // smoothed attitude prevents abrupt speed changes when input begins or ends.
-    const airspeedFactor = this.pitch < 0
-      ? THREE.MathUtils.clamp(1 - this.pitch * 1.8, 1, 1.6)
-      : THREE.MathUtils.clamp(1 - this.pitch * 0.9, 0.75, 1);
+    const diving = verticalInput < 0 || this.velocity.y < -0.01;
+    // An active dive accelerates smoothly toward twice the normal flight speed.
+    // Outside a dive, retain the established pitch-dependent climb/descent
+    // airspeed response.
+    const airspeedFactor = diving
+      ? DIVE_SPEED_MULTIPLIER
+      : this.pitch < 0
+        ? THREE.MathUtils.clamp(1 - this.pitch * 1.8, 1, 1.6)
+        : THREE.MathUtils.clamp(1 - this.pitch * 0.9, 0.75, 1);
     const targetVelocity = forward.multiplyScalar(
       forwardInput * FLIGHT_SPEED * airspeedFactor,
     );
+    if (strafing) {
+      // With no W/S input, A/D translate sideways instead of changing heading.
+      // The aircraft's local +X forward axis makes local +Z its right side.
+      const right = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+      const strafeSpeed = FLIGHT_SPEED * (diving ? DIVE_SPEED_MULTIPLIER : 1);
+      targetVelocity.addScaledVector(right, -turnInput * strafeSpeed);
+    }
     targetVelocity.y = verticalInput >= 0
       ? verticalInput * CLIMB_SPEED
       : verticalInput * DESCENT_SPEED;
     const responseRate = verticalInput < 0 ? 4.5 : 3;
     const response = 1 - Math.exp(-dt * responseRate);
     this.velocity.lerp(targetVelocity, response);
+    if (diving) {
+      // The HUD and movement both use the full velocity vector, so cap the
+      // combined forward and vertical speed rather than only its XZ component.
+      const maximumDiveSpeed = FLIGHT_SPEED * DIVE_SPEED_MULTIPLIER;
+      if (this.velocity.length() > maximumDiveSpeed) this.velocity.setLength(maximumDiveSpeed);
+    }
     this.position.addScaledVector(this.velocity, dt);
 
     const ground = this.heightAt(this.position.x, this.position.z);
@@ -1367,7 +1387,7 @@ export class OrnithopterVehicle {
     const targetPitch = THREE.MathUtils.clamp(this.velocity.y / CLIMB_SPEED, -1, 1) * 0.22
       + forwardInput * 0.04;
     this.pitch += (targetPitch - this.pitch) * attitudeResponse;
-    this.roll += (-turn * 0.22 - this.roll) * attitudeResponse;
+    this.roll += (-turnInput * 0.22 - this.roll) * attitudeResponse;
     this.syncTransform();
     this.updateCollider();
   }

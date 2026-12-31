@@ -232,7 +232,7 @@ test('ornithopter waits for start and liftoff, then flies and lands only on requ
   }
 });
 
-test('ornithopter trades climb airspeed for a faster nose-down descent', () => {
+test('ornithopter trades climb airspeed for a capped faster nose-down descent', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
   assert.equal(FLIGHT_SPEED, 36, 'base flight speed increases by 50%');
@@ -256,6 +256,48 @@ test('ornithopter trades climb airspeed for a faster nose-down descent', () => {
     const descentSpeed = settleAirspeed({ forward: true, down: true });
     assert.ok(vehicle.pitch < 0, 'descent attitude is nose-down');
     assert.ok(descentSpeed > levelSpeed * 1.25, 'nose-down descent strongly increases forward airspeed');
+    assert.ok(descentSpeed > FLIGHT_SPEED * 1.8, 'diving accelerates toward twice normal speed');
+    assert.ok(Math.abs(vehicle.velocity.length() - FLIGHT_SPEED * 2) < 0.1,
+      'a sustained dive reaches twice normal flight speed');
+    assert.ok(vehicle.velocity.length() <= FLIGHT_SPEED * 2 + 1e-6,
+      'combined diving speed never exceeds twice normal flight speed');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('ornithopter strafes with A/D while hovering and turns when W or S is held', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  const resetFlight = () => {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 50, 0);
+    vehicle.velocity.set(0, 0, 0);
+    vehicle.yaw = 0;
+    vehicle.pitch = 0;
+    vehicle.roll = 0;
+  };
+  try {
+    resetFlight();
+    vehicle.updateFlight(1 / 60, { left: true });
+    assert.equal(vehicle.yaw, 0, 'hovering A must not turn the aircraft');
+    assert.ok(vehicle.position.z < 0, 'hovering A moves left relative to the aircraft');
+
+    resetFlight();
+    vehicle.updateFlight(1 / 60, { right: true });
+    assert.equal(vehicle.yaw, 0, 'hovering D must not turn the aircraft');
+    assert.ok(vehicle.position.z > 0, 'hovering D moves right relative to the aircraft');
+
+    resetFlight();
+    vehicle.updateFlight(1 / 60, { forward: true, left: true });
+    assert.ok(vehicle.yaw > 0, 'A still turns while W is held');
+    assert.ok(vehicle.position.x > 0, 'W still provides forward thrust');
+
+    resetFlight();
+    vehicle.updateFlight(1 / 60, { back: true, right: true });
+    assert.ok(vehicle.yaw < 0, 'D still turns while S is held');
+    assert.ok(vehicle.position.x < 0, 'S still provides reverse thrust');
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);

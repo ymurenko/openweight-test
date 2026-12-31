@@ -277,4 +277,12 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** The real sandworm glTF produced a visible finite popup with approximately 47.8032-unit width and 49.2-unit depth.
 - **[not tested]** Browser/WebGL visual review of the larger, slower worm and the revised flight animation remains pending because no browser is installed.
 
+### Dive speed and hover strafing — 2026-12-31
+
+- Increased ornithopter dive acceleration to a smooth target of twice normal flight speed, with a hard cap of 72 units/s on the combined forward and vertical velocity (normal flight speed is 36 units/s).
+- When neither W nor S is held, A/D now translate the aircraft left/right relative to its heading instead of turning it. Holding W or S preserves the existing A/D turning behavior, and strafing uses the same collision and movement solver as forward flight.
+- Added regressions for sustained dive speed, the combined-speed cap, hover strafing in both directions, and turning with W or S held.
+- **[tested]** Full `npm test`: 63 passed, 0 failed. Syntax checks for the changed JavaScript files and `git diff --check` passed.
+- **[not tested]** Browser/WebGL review of dive feel and hover strafing remains pending because no browser is installed.
+
 - Any future external asset requires a separate license and safety review.
