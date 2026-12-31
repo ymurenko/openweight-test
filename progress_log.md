@@ -292,4 +292,11 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Full `npm test`: 63 passed, 0 failed. Syntax checks for the changed JavaScript files and `git diff --check` passed.
 - **[not tested]** Browser/WebGL review of the slower acceleration remains pending because no browser is installed.
 
+### Slower post-dive recovery — 2026-12-31
+
+- Halved the ornithopter's response rate while horizontal speed remains above normal after a dive, doubling the exponential recovery time constant without changing the 72 units/s dive cap or ordinary acceleration from rest.
+- Added a numerical recovery-ramp regression and updated the flight documentation.
+- **[tested]** Full `npm test`: 64 passed, 0 failed. Syntax checks for the changed JavaScript files and `git diff --check` passed.
+- **[not tested]** Browser/WebGL review of the slower recovery remains pending because no browser is installed.
+
 - Any future external asset requires a separate license and safety review.

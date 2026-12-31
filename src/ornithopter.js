@@ -1338,7 +1338,7 @@ export class OrnithopterVehicle {
     const diving = verticalInput < 0 || this.velocity.y < -0.01;
     // An active dive accelerates smoothly toward twice the normal flight speed.
     // Outside a dive, retain the established pitch-dependent climb/descent
-    // airspeed response.
+    // airspeed response, with a slower ramp while recovering from dive speed.
     const airspeedFactor = diving
       ? DIVE_SPEED_MULTIPLIER
       : this.pitch < 0
@@ -1357,10 +1357,14 @@ export class OrnithopterVehicle {
     targetVelocity.y = verticalInput >= 0
       ? verticalInput * CLIMB_SPEED
       : verticalInput * DESCENT_SPEED;
-    // Halve the response rate during a dive so the exponential ramp takes
-    // twice as long to approach maximum speed, without changing its cap.
+    // Halve the response rate during a dive and while recovering from its
+    // overspeed, doubling both time constants without changing the speed cap.
     const baseResponseRate = verticalInput < 0 ? 4.5 : 3;
-    const responseRate = diving ? baseResponseRate * 0.5 : baseResponseRate;
+    const recoveringFromDive = !diving
+      && Math.hypot(this.velocity.x, this.velocity.z) > FLIGHT_SPEED;
+    const responseRate = (diving || recoveringFromDive)
+      ? baseResponseRate * 0.5
+      : baseResponseRate;
     const response = 1 - Math.exp(-dt * responseRate);
     this.velocity.lerp(targetVelocity, response);
     if (diving) {

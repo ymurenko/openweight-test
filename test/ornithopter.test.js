@@ -272,6 +272,33 @@ test('ornithopter trades climb airspeed for a capped faster nose-down descent', 
   }
 });
 
+test('ornithopter recovery from dive speed takes twice as long', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 50, 0);
+    // Start with the horizontal overspeed left by a dive. A left strafe gives
+    // a constant 36-unit/s target and isolates recovery from pitch changes.
+    vehicle.velocity.set(0, 0, -FLIGHT_SPEED * 2);
+    vehicle.yaw = 0;
+    vehicle.pitch = 0;
+    vehicle.roll = 0;
+    for (let frame = 0; frame < 15; frame += 1) {
+      vehicle.updateFlight(1 / 60, { left: true });
+    }
+    const expected = FLIGHT_SPEED
+      + FLIGHT_SPEED * Math.exp(-(15 / 60) * 1.5);
+    assert.ok(Math.abs(Math.abs(vehicle.velocity.z) - expected) < 0.01,
+      'post-dive recovery uses half the normal response rate');
+    assert.ok(Math.abs(vehicle.velocity.z) > FLIGHT_SPEED,
+      'recovery approaches normal speed without snapping immediately');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
 test('ornithopter strafes with A/D while hovering and turns when W or S is held', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
