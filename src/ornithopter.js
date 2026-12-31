@@ -19,7 +19,7 @@ export const POWERDOWN_START = START_DURATION + LIFTOFF_DURATION
 export const TAKEOFF_ALTITUDE = 8;
 export const LANDING_PROMPT_HEIGHT = 3;
 
-const FLIGHT_SPEED = 24;
+export const FLIGHT_SPEED = 36;
 const TURN_SPEED = 1.25;
 const CLIMB_SPEED = 12;
 const DESCENT_SPEED = 10;
@@ -48,6 +48,37 @@ function measureBounds(root) {
   });
   if (bounds.isEmpty()) throw new Error('Ornithopter model has no measurable bounds');
   return bounds;
+}
+
+function measureWingPivot(model) {
+  model.updateMatrixWorld(true);
+  model.traverse((object) => {
+    if (object.isSkinnedMesh) object.skeleton.update();
+  });
+  const box = new THREE.Box3();
+  const point = new THREE.Vector3();
+  const expand = (object) => {
+    const positions = object.geometry?.attributes?.position;
+    if (!positions) return;
+    for (let index = 0; index < positions.count; index += 1) {
+      point.fromBufferAttribute(positions, index);
+      if (object.isSkinnedMesh) object.applyBoneTransform(index, point);
+      point.applyMatrix4(object.matrixWorld);
+      box.expandByPoint(point);
+    }
+  };
+
+  // Rotor holders mark the wing hubs without including the long trailing blades.
+  model.traverse((object) => {
+    if (object.isMesh && /rotor_holder/i.test(object.name)) expand(object);
+  });
+  // Small synthetic models may only provide the wing material, not hub names.
+  if (box.isEmpty()) {
+    model.traverse((object) => {
+      if (object.isMesh && hasMaterial(object, 'BLADES')) expand(object);
+    });
+  }
+  return box.isEmpty() ? new THREE.Vector3(0, 3, 0) : box.getCenter(new THREE.Vector3());
 }
 
 function animationSegment(source, name, start, end) {
@@ -193,11 +224,28 @@ export function normalizeOrnithopterModel(source, animations) {
   model.position.set(-center.x, -bounds.min.y, -center.z);
   bounds = measureBounds(model);
 
+  const landedCameraPivot = measureWingPivot(model);
+  const fuselageHull = createFuselageHull(model);
+  // Sample the wing hubs in the flying pose, then restore the landed pose for
+  // normalization, collision generation, and the parked vehicle.
+  landedAction.reset();
+  landedAction.play();
+  mixer.setTime(START_DURATION + LIFTOFF_DURATION);
+  const flyingCameraPivot = measureWingPivot(model);
+  landedAction.reset();
+  landedAction.play();
+  mixer.setTime(0);
+  landedAction.paused = true;
+
   return {
     model,
     animations: animationSegments(animations),
     localBounds: bounds,
-    fuselageHull: createFuselageHull(model),
+    fuselageHull,
+    cameraPivots: {
+      landed: landedCameraPivot,
+      flying: flyingCameraPivot,
+    },
     sourceDuration: animations[0].duration,
   };
 }
@@ -232,6 +280,10 @@ export class OrnithopterVehicle {
     this.heightAt = sampleHeight;
     this.playArea = playArea;
     this.fuselageHull = asset.fuselageHull;
+    this.cameraPivots = {
+      landed: asset.cameraPivots?.landed?.clone() ?? new THREE.Vector3(0, 3, 0),
+      flying: asset.cameraPivots?.flying?.clone() ?? new THREE.Vector3(0, 3, 0),
+    };
     this.group = new THREE.Group();
     this.group.name = 'ornithopter';
     this.group.rotation.order = 'YXZ';
@@ -307,6 +359,21 @@ export class OrnithopterVehicle {
   forwardVector(target = new THREE.Vector3()) {
     // The supplied fuselage points along local +X.
     return target.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+  }
+
+  cameraTarget(target = new THREE.Vector3()) {
+    target.copy(this.cameraPivots.landed);
+    if (this.mode === 'flying') {
+      target.copy(this.cameraPivots.flying);
+    } else if (this.mode === 'liftoff') {
+      const progress = smoothStep(this.elapsed / LIFTOFF_DURATION);
+      target.lerp(this.cameraPivots.flying, progress);
+    } else if (this.mode === 'touchdown') {
+      const progress = smoothStep(this.elapsed / this.actions.touchdown.getClip().duration);
+      target.lerp(this.cameraPivots.landed, progress);
+    }
+    this.group.updateMatrixWorld(true);
+    return target.applyMatrix4(this.group.matrixWorld);
   }
 
   altitudeAboveGround() {

@@ -461,8 +461,7 @@ function updateOrnithopterCamera(dt) {
     Math.sin(cameraPitch),
     -Math.cos(cameraYaw) * horizontal,
   );
-  const target = ornithopter.position.clone();
-  target.y += 3;
+  const target = ornithopter.cameraTarget();
   const desired = target.clone().addScaledVector(viewForward, -24);
   desired.y = Math.max(desired.y, heightAt(desired.x, desired.z) + 2);
   camera.position.lerp(desired, 1 - Math.exp(-dt * 4));

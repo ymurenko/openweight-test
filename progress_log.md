@@ -239,5 +239,12 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - Increased nose-down descent airspeed response and target airspeed while preserving the existing climb behavior.
 - **[tested]** Full `npm test`: 52 passed, 0 failed. Syntax checks and `git diff --check` passed. On isolated port 3004, the game, flight module, glTF, and binary routes returned HTTP 200. Browser/WebGL flight-feel review remains **not tested** because no browser is installed.
 
+### Ornithopter speed and camera pivot — 2026-12-30
+
+- Increased base forward flight speed by 50%, from 24 to 36 units/s, while retaining the pitch-dependent climb/descent handling.
+- Added landed and flying camera pivots measured from the model's rotor-hub/wing meshes. The third-person camera now orbits those wing-centered points instead of the aircraft origin, with smooth pivot blending during liftoff and touchdown.
+- **[tested]** Full `npm test`: 53 passed, 0 failed, including real glTF flying-pose pivot sampling, camera world-space transforms, and increased-speed regressions. Syntax checks and `git diff --check` passed. On isolated port 3005, the game, flight module, glTF, and binary routes returned HTTP 200.
+- **[not tested]** Browser/WebGL review of the new camera composition and higher-speed handling remains pending because no browser is installed.
+
 - M1 and M2 originally required no external textures, HDRIs, or models. The sandworm, harvester, and ornithopter glTFs are separately reviewed external assets with their licenses and attribution included.
 - Any future external asset requires a separate license and safety review.

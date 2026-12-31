@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { updatePlayerMotion } from '../src/game-logic.js';
 import {
+  FLIGHT_SPEED,
   flightControlsFromKeys,
   normalizeOrnithopterModel,
   OrnithopterVehicle,
@@ -92,6 +93,8 @@ test('ornithopter normalization creates five stages and a fuselage-only hull', (
     assert.ok(Math.abs(asset.animations.flying.duration - 2) < 0.001);
     assert.ok(Math.abs(asset.animations.touchdown.duration - 10) < 0.001);
     assert.ok(asset.animations.powerdown.duration > 5.7);
+    assert.ok(asset.cameraPivots.landed.isVector3);
+    assert.ok(asset.cameraPivots.flying.isVector3);
     assert.equal(asset.animations.flying.tracks.length, 1);
     assert.ok(asset.fuselageHull.triangles.length > 0);
     assert.ok(asset.fuselageHull.solidPolygon.length >= 3);
@@ -106,6 +109,29 @@ test('ornithopter normalization creates five stages and a fuselage-only hull', (
     assert.equal(fuselageMaterial.depthWrite, true);
     assert.equal(fuselageMaterial.depthTest, true);
     assert.equal(fuselageMaterial.alphaTest, 0.5, 'texture cutouts remain supported');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('ornithopter camera target follows the wing pivot in vehicle space', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    vehicle.position.set(10, 20, 30);
+    vehicle.yaw = Math.PI / 2;
+    vehicle.syncTransform();
+    const landedTarget = vehicle.cameraTarget();
+    const expectedLanded = asset.cameraPivots.landed.clone()
+      .applyMatrix4(vehicle.group.matrixWorld);
+    assert.ok(landedTarget.distanceTo(expectedLanded) < 1e-6);
+
+    vehicle.mode = 'flying';
+    const flyingTarget = vehicle.cameraTarget();
+    const expectedFlying = asset.cameraPivots.flying.clone()
+      .applyMatrix4(vehicle.group.matrixWorld);
+    assert.ok(flyingTarget.distanceTo(expectedFlying) < 1e-6);
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
@@ -205,6 +231,7 @@ test('ornithopter waits for start and liftoff, then flies and lands only on requ
 test('ornithopter trades climb airspeed for a faster nose-down descent', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
+  assert.equal(FLIGHT_SPEED, 36, 'base flight speed increases by 50%');
   const settleAirspeed = (controls, frames = 180) => {
     vehicle.mode = 'flying';
     vehicle.position.set(0, 50, 0);
@@ -218,6 +245,7 @@ test('ornithopter trades climb airspeed for a faster nose-down descent', () => {
     const descentResponse = settleAirspeed({ forward: true, down: true }, 15);
     assert.ok(descentResponse > levelResponse * 1.1, 'descent begins accelerating sooner');
     const levelSpeed = settleAirspeed({ forward: true });
+    assert.ok(levelSpeed > 33, 'level flight retains the increased base speed');
     const climbSpeed = settleAirspeed({ forward: true, up: true });
     assert.ok(vehicle.pitch > 0, 'climb attitude is nose-up');
     assert.ok(climbSpeed < levelSpeed * 0.9, 'climbing reduces forward airspeed');
@@ -300,6 +328,8 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
     assert.equal(asset.animations.liftoff.duration, 5);
     assert.equal(asset.animations.flying.duration, 2);
     assert.equal(asset.animations.touchdown.duration, 10);
+    assert.ok(asset.cameraPivots.flying.x > asset.cameraPivots.landed.x);
+    assert.ok(asset.cameraPivots.flying.y > asset.cameraPivots.landed.y + 3);
     assert.ok(asset.fuselageHull.triangles.length / 3 < 1000);
     const fullWidth = asset.localBounds.max.z - asset.localBounds.min.z;
     const hullWidth = asset.fuselageHull.bounds.max.z - asset.fuselageHull.bounds.min.z;
