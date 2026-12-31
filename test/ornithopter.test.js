@@ -79,12 +79,19 @@ class FakeAudioContext {
     this.state = 'running';
     this.destination = {};
     this.sources = [];
+    this.gainNodes = [];
   }
 
   createBufferSource() {
     const source = new FakeAudioSource();
     this.sources.push(source);
     return source;
+  }
+
+  createGain() {
+    const gainNode = { gain: { value: 1 }, connect() {}, disconnect() {} };
+    this.gainNodes.push(gainNode);
+    return gainNode;
   }
 
   async resume() { this.state = 'running'; }
@@ -184,10 +191,13 @@ test('ornithopter audio player gives each clip exclusive ownership', () => {
   assert.equal(audio.play('flight', { loop: true }), true);
   assert.equal(startSource.stopped, true, 'startup stops before flight begins');
   const flightSource = context.sources[1];
+  assert.equal(context.gainNodes[0].gain.value, 1, 'startup keeps unity gain');
+  assert.equal(context.gainNodes[1].gain.value, 0.5, 'flight is attenuated in code');
   assert.equal(audio.finishLoop(), true);
   assert.equal(flightSource.loop, false, 'flight finishes its current loop');
   assert.equal(audio.play('landing'), true);
   assert.equal(flightSource.stopped, true, 'landing stops flight before playback');
+  assert.equal(context.gainNodes[2].gain.value, 1, 'landing keeps unity gain');
   assert.equal(audio.current.name, 'landing');
   audio.stop();
   assert.equal(audio.current, null);
@@ -204,6 +214,7 @@ test('flight audio keeps its original rate while the animation follows motion', 
     assert.equal(vehicle.mode, 'flying');
     const flightSource = context.sources[1];
     assert.equal(flightSource.playbackRate.value, 1);
+    assert.equal(audio.current.gainNode.gain.value, 0.5);
 
     vehicle.velocity.set(36, 0, 0);
     vehicle.update(1 / 60, {});

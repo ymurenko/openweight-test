@@ -4,6 +4,11 @@ export const ORNITHOPTER_AUDIO_URLS = Object.freeze({
   landing: '/assets/ornithopter_landing.wav',
 });
 
+// The flight recording is much hotter than the transition portions of the
+// startup and landing recordings. Attenuate only that clip in Web Audio; the
+// source files and their playback rates remain unchanged.
+const DEFAULT_GAIN = Object.freeze({ flight: 0.5 });
+
 // One source is active at a time. The vehicle supplies the clip names and the
 // browser supplies the decoded buffers; keeping playback here makes the
 // no-overlap rule independent of the animation state machine.
@@ -22,19 +27,23 @@ export class OrnithopterAudio {
     if (this.context.state === 'running') await this.context.suspend();
   }
 
-  play(name, { loop = false, playbackRate = 1 } = {}) {
+  play(name, { loop = false, playbackRate = 1, gain = DEFAULT_GAIN[name] ?? 1 } = {}) {
     this.stop();
     const buffer = this.buffers[name];
     if (!buffer || this.context.state === 'closed') return false;
     try {
       const source = this.context.createBufferSource();
+      const gainNode = this.context.createGain();
       source.buffer = buffer;
       source.loop = loop;
       source.playbackRate.value = playbackRate;
-      source.connect(this.context.destination);
+      gainNode.gain.value = gain;
+      source.connect(gainNode);
+      gainNode.connect(this.context.destination);
       const clip = {
         name,
         source,
+        gainNode,
         buffer,
         loop,
         rate: playbackRate,
@@ -66,6 +75,7 @@ export class OrnithopterAudio {
       try { clip.source.stop(); } catch { /* The source may already have ended. */ }
     }
     try { clip.source.disconnect(); } catch { /* It may never have connected. */ }
+    try { clip.gainNode.disconnect(); } catch { /* It may never have connected. */ }
   }
 
   // Let the current flight loop reach its natural end instead of cutting it.

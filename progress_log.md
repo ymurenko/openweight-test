@@ -332,4 +332,12 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Full `npm test`: 68 passed, 0 failed. Syntax checks for changed JavaScript files and `git diff --check` passed.
 - **[not tested]** Actual browser audio playback and cockpit-exit review; no browser is installed.
 
+### Ornithopter flight audio level — 2026-12-31
+
+- Added per-clip Web Audio `GainNode` routing. Flight audio defaults to 0.5 gain, while startup and landing remain at unity gain; the WAV files and flight playback rate are unchanged.
+- The 0.5 gain lowers flight RMS from approximately −8.29 to −14.31 dBFS, close to the measured startup ending and landing beginning. Those reference regions differ slightly, so this is a balanced transition level rather than an exact match to both.
+- Added fake-Web-Audio assertions for the flight gain and unchanged startup/landing gain.
+- **[tested]** Full `npm test`: 68 passed, 0 failed. Syntax checks and `git diff --check` passed.
+- **[not tested]** Browser listening review; no browser is installed.
+
 - Any future external asset requires a separate license and safety review.
