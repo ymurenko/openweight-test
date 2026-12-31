@@ -196,6 +196,8 @@ const keys = new Set();
 const attacks = [];
 let yaw = 0;
 let pitch = 0;
+let ornithopterLookYaw = 0;
+let ornithopterLookPitch = -0.18;
 let started = false;
 let paused = false;
 let inOrnithopter = false;
@@ -214,20 +216,34 @@ function updateHud() {
   healthFill.style.width = `${player.health}%`;
   healthFill.style.background = player.health < 35 ? '#e66f4e' : '#e3bd82';
   attackCountLabel.textContent = survivedAttacks;
-  const nearOrnithopter = !inOrnithopter && ornithopter.mode === 'parked'
+  const nearOrnithopter = !inOrnithopter
     && horizontalDistance(player.position, ornithopter.position) <= ORNITHOPTER_ENTER_RADIUS;
   if (inOrnithopter) {
-    abilityKey.textContent = ornithopter.mode === 'flying' ? 'WASD' : 'AUTO';
-    jumpLabel.textContent = ornithopter.mode === 'takeoff'
-      ? 'TAKEOFF'
-      : ornithopter.mode === 'landing' ? 'LANDING' : 'ORNITHOPTER IN FLIGHT';
-    abilityDescription.textContent = ornithopter.mode === 'flying'
-      ? 'Space / Shift climb or descend · E to land'
-      : 'Following the supplied flight animation';
-  } else if (nearOrnithopter) {
+    if (ornithopter.mode === 'flying' && ornithopter.canRequestLanding()) {
+      abilityKey.textContent = 'E';
+      jumpLabel.textContent = 'Press E to land';
+      abilityDescription.textContent = 'Touchdown, then power down';
+    } else if (ornithopter.mode === 'flying') {
+      abilityKey.textContent = 'WASD';
+      jumpLabel.textContent = 'ORNITHOPTER IN FLIGHT';
+      abilityDescription.textContent = 'Space / Shift climb or descend · mouse to look around';
+    } else {
+      abilityKey.textContent = 'AUTO';
+      jumpLabel.textContent = ornithopter.mode === 'starting'
+        ? 'STARTING ORNITHOPTER'
+        : ornithopter.mode === 'liftoff' ? 'LIFTING OFF' : 'TOUCHDOWN';
+      abilityDescription.textContent = ornithopter.mode === 'touchdown'
+        ? 'Landing gear extending · controls release after touchdown'
+        : 'Controls unlock after the liftoff animation';
+    }
+  } else if (nearOrnithopter && ornithopter.mode === 'parked') {
     abilityKey.textContent = 'E';
-    jumpLabel.textContent = 'ENTER ORNITHOPTER';
+    jumpLabel.textContent = 'Press E to pilot';
     abilityDescription.textContent = 'Take off and fly over the dunes';
+  } else if (nearOrnithopter && ornithopter.mode === 'powerdown') {
+    abilityKey.textContent = 'WAIT';
+    jumpLabel.textContent = 'POWERING DOWN';
+    abilityDescription.textContent = 'Press E to pilot when the aircraft is ready';
   } else {
     abilityKey.textContent = 'SPACE';
     jumpLabel.textContent = player.grounded ? 'JUMP READY' : 'AIRBORNE';
@@ -249,6 +265,8 @@ function resetGame() {
   clearAttacks();
   debris.clear();
   inOrnithopter = false;
+  ornithopterLookYaw = 0;
+  ornithopterLookPitch = -0.18;
   ornithopter.reset();
   if (!movementColliders.includes(ornithopter.collider)) movementColliders.push(ornithopter.collider);
   player.position.set(0, heightAt(0, 18), 18);
@@ -305,12 +323,16 @@ function enterOrnithopter() {
   if (horizontalDistance(player.position, ornithopter.position) > ORNITHOPTER_ENTER_RADIUS) return;
   if (!ornithopter.enter()) return;
   inOrnithopter = true;
+  ornithopterLookYaw = 0;
+  ornithopterLookPitch = -0.18;
+  yaw = ornithopter.yaw - Math.PI / 2;
+  pitch = ornithopterLookPitch;
   const colliderIndex = movementColliders.indexOf(ornithopter.collider);
   if (colliderIndex >= 0) movementColliders.splice(colliderIndex, 1);
   keys.clear();
   player.verticalVelocity = 0;
   player.grounded = false;
-  showMessage('TAKEOFF — THE ORNITHOPTER IS RISING', 2.5);
+  showMessage('STARTING — CONTROLS UNLOCK AFTER LIFTOFF', 2.5);
 }
 
 function exitOrnithopter() {
@@ -326,7 +348,7 @@ function exitOrnithopter() {
   pitch = 0;
   keys.clear();
   if (!movementColliders.includes(ornithopter.collider)) movementColliders.push(ornithopter.collider);
-  showMessage('ORNITHOPTER LANDED — WALK ALONGSIDE IT AND PRESS E TO FLY AGAIN', 3);
+  showMessage('ORNITHOPTER LANDED — POWERING DOWN', 3);
 }
 
 function tryJump() {
@@ -401,14 +423,24 @@ function updateAttacks(dt) {
 }
 
 function updateOrnithopterCamera(dt) {
-  const forward = ornithopter.forwardVector();
-  const desired = ornithopter.position.clone().addScaledVector(forward, -24);
-  desired.y += 8;
+  // Orbit relative to the aircraft heading so mouse look remains free while
+  // the default view stays behind the ornithopter as it turns.
+  const cameraYaw = ornithopter.yaw - Math.PI / 2 + ornithopterLookYaw;
+  const cameraPitch = ornithopterLookPitch;
+  const horizontal = Math.cos(cameraPitch);
+  const viewForward = new THREE.Vector3(
+    -Math.sin(cameraYaw) * horizontal,
+    Math.sin(cameraPitch),
+    -Math.cos(cameraYaw) * horizontal,
+  );
+  const target = ornithopter.position.clone();
+  target.y += 3;
+  const desired = target.clone().addScaledVector(viewForward, -24);
   desired.y = Math.max(desired.y, heightAt(desired.x, desired.z) + 2);
   camera.position.lerp(desired, 1 - Math.exp(-dt * 4));
-  const target = ornithopter.position.clone().addScaledVector(forward, 5);
-  target.y += 3;
   camera.lookAt(target);
+  yaw = cameraYaw;
+  pitch = cameraPitch;
   if (cameraShake > 0) {
     camera.position.x += Math.sin(ambientTime * 73) * cameraShake * 0.18;
     camera.position.y += Math.cos(ambientTime * 91) * cameraShake * 0.12;
@@ -419,12 +451,14 @@ function updateOrnithopterCamera(dt) {
 }
 
 function updatePlayer(dt) {
+  // Power-down continues after the player has left the aircraft.
+  const event = ornithopter.update(
+    dt, inOrnithopter ? flightControlsFromKeys(keys) : {},
+  );
   if (inOrnithopter) {
-    yaw = ornithopter.yaw - Math.PI / 2;
-    const event = ornithopter.update(dt, flightControlsFromKeys(keys));
     player.position.copy(ornithopter.position);
+    if (event === 'liftoff') showMessage('LIFTOFF — LANDING GEAR RETRACTING', 2);
     if (event === 'took-off') showMessage('AIRBORNE — W/S THRUST · A/D TURN · SPACE/SHIFT ALTITUDE', 3);
-    if (event === 'landing') showMessage('LOW ALTITUDE — LANDING', 2);
     if (event === 'landed') {
       exitOrnithopter();
       updateHud();
@@ -433,6 +467,10 @@ function updatePlayer(dt) {
     updateOrnithopterCamera(dt);
     updateHud();
     return;
+  }
+  if (event === 'ready'
+    && horizontalDistance(player.position, ornithopter.position) <= ORNITHOPTER_ENTER_RADIUS) {
+    showMessage('ORNITHOPTER READY — PRESS E TO PILOT', 3);
   }
 
   const direction = movementDirection(keys, yaw);
@@ -525,7 +563,8 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'Space' && !event.repeat) tryJump();
   if (event.code === 'KeyE' && !event.repeat && started && !paused) {
     if (inOrnithopter) {
-      if (ornithopter.requestLanding()) showMessage('LANDING — CONTROLS RELEASED', 2);
+      if (ornithopter.requestLanding()) showMessage('TOUCHDOWN — CONTROLS RELEASED', 2);
+      else if (ornithopter.mode === 'flying') showMessage('DESCEND CLOSER TO LAND', 1.5);
     } else {
       enterOrnithopter();
     }
@@ -534,7 +573,14 @@ document.addEventListener('keydown', (event) => {
 document.addEventListener('keyup', (event) => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
 document.addEventListener('mousemove', (event) => {
-  if (!pointerLocked || !started || paused || inOrnithopter) return;
+  if (!pointerLocked || !started || paused) return;
+  if (inOrnithopter) {
+    ornithopterLookYaw -= event.movementX * 0.002;
+    ornithopterLookPitch = clamp(
+      ornithopterLookPitch - event.movementY * 0.002, -1.15, 1.15,
+    );
+    return;
+  }
   yaw -= event.movementX * 0.002;
   pitch = clamp(pitch - event.movementY * 0.002, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
 });

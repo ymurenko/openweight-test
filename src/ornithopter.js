@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { heightAt, PLAY_AREA } from './terrain.js';
 import { ORNITHOPTER_SITE } from './sites.js';
@@ -9,16 +10,22 @@ export { ORNITHOPTER_SITE } from './sites.js';
 export const ORNITHOPTER_MODEL_URL = '/assets/ornithopter/scene.gltf';
 export const ORNITHOPTER_LENGTH = 30;
 export const ORNITHOPTER_ENTER_RADIUS = 12;
-export const TAKEOFF_DURATION = 7;
-export const LANDING_START = 29;
+export const START_DURATION = 7;
+export const LIFTOFF_DURATION = 8;
+export const FLYING_DURATION = 3;
+export const TOUCHDOWN_DURATION = 10;
+export const POWERDOWN_START = START_DURATION + LIFTOFF_DURATION
+  + FLYING_DURATION + TOUCHDOWN_DURATION;
 export const TAKEOFF_ALTITUDE = 8;
-export const LANDING_TRIGGER_HEIGHT = 2.5;
+export const LANDING_PROMPT_HEIGHT = 3;
 
 const FLIGHT_SPEED = 24;
 const TURN_SPEED = 1.25;
 const CLIMB_SPEED = 12;
 const DESCENT_SPEED = 10;
 const MAX_ALTITUDE = 140;
+const MIN_FLIGHT_HEIGHT = 0.25;
+const STAGE_EPSILON = 1e-9;
 
 function smoothStep(value) {
   const t = clamp01(value);
@@ -70,11 +77,96 @@ function animationSegment(source, name, start, end) {
 function animationSegments(animations) {
   if (!animations?.length) throw new Error('Ornithopter model has no animation clip');
   const source = animations[0];
+  if (source.duration <= POWERDOWN_START) {
+    throw new Error('Ornithopter animation is shorter than the power-down stage');
+  }
   return {
-    takeoff: animationSegment(source, 'ornithopter-takeoff', 0, TAKEOFF_DURATION),
-    flight: animationSegment(source, 'ornithopter-flight', TAKEOFF_DURATION, LANDING_START),
-    landing: animationSegment(source, 'ornithopter-landing', LANDING_START, source.duration),
+    start: animationSegment(source, 'ornithopter-start', 0, START_DURATION),
+    liftoff: animationSegment(
+      source, 'ornithopter-liftoff', START_DURATION, START_DURATION + LIFTOFF_DURATION,
+    ),
+    flying: animationSegment(
+      source, 'ornithopter-flying', START_DURATION + LIFTOFF_DURATION, POWERDOWN_START - TOUCHDOWN_DURATION,
+    ),
+    touchdown: animationSegment(
+      source, 'ornithopter-touchdown', POWERDOWN_START - TOUCHDOWN_DURATION, POWERDOWN_START,
+    ),
+    powerdown: animationSegment(source, 'ornithopter-powerdown', POWERDOWN_START, source.duration),
   };
+}
+
+function convexHull2D(points) {
+  const sorted = points
+    .map((point) => ({ x: point.x, z: point.z }))
+    .sort((a, b) => a.x - b.x || a.z - b.z);
+  const cross = (origin, a, b) => (a.x - origin.x) * (b.z - origin.z)
+    - (a.z - origin.z) * (b.x - origin.x);
+  const build = (sequence) => {
+    const hull = [];
+    for (const point of sequence) {
+      while (hull.length >= 2
+        && cross(hull[hull.length - 2], hull[hull.length - 1], point) <= 0) {
+        hull.pop();
+      }
+      hull.push(point);
+    }
+    return hull;
+  };
+  const lower = build(sorted);
+  const upper = build([...sorted].reverse());
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+function hasMaterial(object, name) {
+  const materials = Array.isArray(object.material) ? object.material : [object.material];
+  return materials.some((material) => material?.name === name);
+}
+
+// The supplied model keeps its wings in BLADES meshes and its body in
+// MAIN.001 meshes. Build a small convex hull from the skinned body pose at
+// rest; this follows the fuselage without colliding with the moving wings.
+function createFuselageHull(model) {
+  model.updateMatrixWorld(true);
+  model.traverse((object) => {
+    if (object.isSkinnedMesh) object.skeleton.update();
+  });
+  const points = [];
+  const seen = new Set();
+  const point = new THREE.Vector3();
+  model.traverse((object) => {
+    if (!object.isMesh || !hasMaterial(object, 'MAIN.001')) return;
+    const positions = object.geometry?.attributes?.position;
+    if (!positions) return;
+    for (let index = 0; index < positions.count; index += 1) {
+      point.fromBufferAttribute(positions, index);
+      if (object.isSkinnedMesh) object.applyBoneTransform(index, point);
+      point.applyMatrix4(object.matrixWorld);
+      const key = `${Math.round(point.x * 10000)},${Math.round(point.y * 10000)},${Math.round(point.z * 10000)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      points.push(point.clone());
+    }
+  });
+  if (points.length < 4) throw new Error('Ornithopter fuselage meshes were not found');
+
+  const geometry = new ConvexGeometry(points);
+  const positions = geometry.getAttribute('position');
+  const hullPoints = [];
+  for (let index = 0; index < positions.count; index += 1) {
+    hullPoints.push(new THREE.Vector3().fromBufferAttribute(positions, index));
+  }
+  const solidPolygon = convexHull2D(hullPoints);
+  geometry.computeBoundingBox();
+  const hull = {
+    triangles: Array.from(positions.array),
+    solidPolygon,
+    bounds: geometry.boundingBox.clone(),
+  };
+  geometry.dispose();
+  if (!hull.triangles.length || solidPolygon.length < 3) {
+    throw new Error('Ornithopter fuselage hull could not be constructed');
+  }
+  return hull;
 }
 
 // The source animation starts and ends in its landed pose. Measure that pose,
@@ -105,6 +197,7 @@ export function normalizeOrnithopterModel(source, animations) {
     model,
     animations: animationSegments(animations),
     localBounds: bounds,
+    fuselageHull: createFuselageHull(model),
     sourceDuration: animations[0].duration,
   };
 }
@@ -132,11 +225,13 @@ export class OrnithopterVehicle {
     heightAt: sampleHeight = heightAt,
     playArea = PLAY_AREA,
   } = {}) {
-    if (!asset?.model || !asset?.animations) throw new Error('A loaded ornithopter model is required');
+    if (!asset?.model || !asset?.animations || !asset?.fuselageHull) {
+      throw new Error('A loaded ornithopter model and fuselage hull are required');
+    }
     this.site = site;
     this.heightAt = sampleHeight;
     this.playArea = playArea;
-    this.localBounds = asset.localBounds.clone();
+    this.fuselageHull = asset.fuselageHull;
     this.group = new THREE.Group();
     this.group.name = 'ornithopter';
     this.group.rotation.order = 'YXZ';
@@ -174,9 +269,9 @@ export class OrnithopterVehicle {
       this.heightAt(this.site.x, this.site.z),
       this.site.z,
     );
-    this.playAction('takeoff', THREE.LoopOnce);
+    this.playAction('start', THREE.LoopOnce);
     this.mixer.update(0);
-    this.actions.takeoff.paused = true;
+    this.actions.start.paused = true;
     this.syncTransform();
     this.updateCollider();
   }
@@ -207,43 +302,64 @@ export class OrnithopterVehicle {
     return this.position.y - this.heightAt(this.position.x, this.position.z);
   }
 
+  canRequestLanding() {
+    return this.mode === 'flying' && this.altitudeAboveGround() <= LANDING_PROMPT_HEIGHT;
+  }
+
   updateCollider() {
-    const { min, max } = this.localBounds;
-    const corners = [
-      [min.x, min.y, min.z], [max.x, min.y, min.z],
-      [max.x, max.y, min.z], [min.x, max.y, min.z],
-      [min.x, min.y, max.z], [max.x, min.y, max.z],
-      [max.x, max.y, max.z], [min.x, max.y, max.z],
-    ].map(([x, y, z]) => new THREE.Vector3(x, y, z).applyMatrix4(this.group.matrixWorld));
-    const box = new THREE.Box3().setFromPoints(corners);
+    const matrix = this.group.matrixWorld;
+    const box = new THREE.Box3();
+    const triangles = new Array(this.fuselageHull.triangles.length);
+    const point = new THREE.Vector3();
+    for (let index = 0; index < triangles.length / 3; index += 1) {
+      point.set(
+        this.fuselageHull.triangles[index * 3],
+        this.fuselageHull.triangles[index * 3 + 1],
+        this.fuselageHull.triangles[index * 3 + 2],
+      ).applyMatrix4(matrix);
+      box.expandByPoint(point);
+      triangles[index * 3] = point.x;
+      triangles[index * 3 + 1] = point.y;
+      triangles[index * 3 + 2] = point.z;
+    }
+    const solidPolygon = this.fuselageHull.solidPolygon.map(({ x, z }) => {
+      point.set(x, 0, z).applyMatrix4(matrix);
+      return { x: point.x, z: point.z };
+    });
     Object.assign(this.collider, {
       minX: box.min.x,
       maxX: box.max.x,
-      minY: box.min.y,
+      // The body is above the walker's head, while the origin is at the
+      // landed aircraft's ground contact. Keep that lower bound so the
+      // fuselage side hull still blocks walking without adding wing colliders.
+      minY: Math.min(box.min.y, this.position.y),
       maxY: box.max.y,
       minZ: box.min.z,
       maxZ: box.max.z,
+      solid: true,
+      solidPolygon,
+      triangles,
     });
   }
 
   enter() {
     if (this.mode !== 'parked') return false;
-    this.mode = 'takeoff';
+    this.mode = 'starting';
     this.elapsed = 0;
     this.takeoffGround = this.position.y;
     this.velocity.set(0, 0, 0);
-    this.playAction('takeoff', THREE.LoopOnce);
+    this.playAction('start', THREE.LoopOnce);
     return true;
   }
 
   requestLanding() {
-    if (this.mode !== 'flying') return false;
-    this.mode = 'landing';
+    if (!this.canRequestLanding()) return false;
+    this.mode = 'touchdown';
     this.elapsed = 0;
     this.landingFromY = this.position.y;
     this.landingGround = this.heightAt(this.position.x, this.position.z);
     this.velocity.set(0, 0, 0);
-    this.playAction('landing', THREE.LoopOnce);
+    this.playAction('touchdown', THREE.LoopOnce);
     return true;
   }
 
@@ -267,6 +383,10 @@ export class OrnithopterVehicle {
       this.position.y = ground + MAX_ALTITUDE;
       this.velocity.y = Math.min(0, this.velocity.y);
     }
+    if (this.position.y < ground + MIN_FLIGHT_HEIGHT) {
+      this.position.y = ground + MIN_FLIGHT_HEIGHT;
+      this.velocity.y = Math.max(0, this.velocity.y);
+    }
     this.position.x = THREE.MathUtils.clamp(this.position.x, -this.playArea, this.playArea);
     this.position.z = THREE.MathUtils.clamp(this.position.z, -this.playArea, this.playArea);
 
@@ -282,55 +402,72 @@ export class OrnithopterVehicle {
     dt = Math.max(0, dt);
     this.mixer.update(dt);
 
-    if (this.mode === 'takeoff') {
+    if (this.mode === 'starting') {
       this.elapsed += dt;
-      const progress = clamp01(this.elapsed / TAKEOFF_DURATION);
+      this.position.y = this.takeoffGround;
+      this.syncTransform();
+      if (this.elapsed < START_DURATION - STAGE_EPSILON) return null;
+      this.mode = 'liftoff';
+      this.elapsed = 0;
+      this.playAction('liftoff', THREE.LoopOnce);
+      return 'liftoff';
+    }
+
+    if (this.mode === 'liftoff') {
+      this.elapsed += dt;
+      const progress = clamp01(this.elapsed / LIFTOFF_DURATION);
       this.position.y = this.takeoffGround + TAKEOFF_ALTITUDE * smoothStep(progress);
       this.pitch = Math.sin(progress * Math.PI) * 0.08;
       this.syncTransform();
-      if (progress >= 1) {
-        this.mode = 'flying';
-        this.flightTime = 0;
-        this.pitch = 0;
-        this.velocity.set(0, 1.5, 0);
-        this.playAction('flight', THREE.LoopRepeat);
-        this.syncTransform();
-        return 'took-off';
-      }
-      return null;
+      if (progress < 1 - STAGE_EPSILON) return null;
+      this.mode = 'flying';
+      this.flightTime = 0;
+      this.pitch = 0;
+      this.velocity.set(0, 1.5, 0);
+      this.playAction('flying', THREE.LoopRepeat);
+      this.syncTransform();
+      return 'took-off';
     }
 
     if (this.mode === 'flying') {
       this.flightTime += dt;
       this.updateFlight(dt, controls);
       this.syncTransform();
-      if (this.flightTime > 1 && this.altitudeAboveGround() <= LANDING_TRIGGER_HEIGHT) {
-        this.requestLanding();
-        return 'landing';
-      }
       return null;
     }
 
-    this.elapsed += dt;
-    const progress = clamp01(this.elapsed / this.actions.landing.getClip().duration);
-    this.position.y = THREE.MathUtils.lerp(
-      this.landingFromY, this.landingGround, smoothStep(progress),
-    );
-    this.pitch *= 1 - smoothStep(progress);
-    this.roll *= 1 - smoothStep(progress);
-    this.syncTransform();
-    if (progress < 1) return null;
+    if (this.mode === 'touchdown') {
+      this.elapsed += dt;
+      const progress = clamp01(this.elapsed / this.actions.touchdown.getClip().duration);
+      this.position.y = THREE.MathUtils.lerp(
+        this.landingFromY, this.landingGround, smoothStep(progress),
+      );
+      this.pitch *= 1 - smoothStep(progress);
+      this.roll *= 1 - smoothStep(progress);
+      this.syncTransform();
+      if (progress < 1 - STAGE_EPSILON) return null;
+      this.mode = 'powerdown';
+      this.elapsed = 0;
+      this.position.y = this.landingGround;
+      this.velocity.set(0, 0, 0);
+      this.pitch = 0;
+      this.roll = 0;
+      this.playAction('powerdown', THREE.LoopOnce);
+      this.syncTransform();
+      this.updateCollider();
+      return 'landed';
+    }
 
+    this.elapsed += dt;
+    const progress = clamp01(this.elapsed / this.actions.powerdown.getClip().duration);
+    this.syncTransform();
+    if (progress < 1 - STAGE_EPSILON) return null;
     this.mode = 'parked';
-    this.position.y = this.landingGround;
-    this.velocity.set(0, 0, 0);
-    this.pitch = 0;
-    this.roll = 0;
-    this.playAction('takeoff', THREE.LoopOnce);
+    this.playAction('start', THREE.LoopOnce);
     this.mixer.update(0);
-    this.actions.takeoff.paused = true;
+    this.actions.start.paused = true;
     this.syncTransform();
     this.updateCollider();
-    return 'landed';
+    return 'ready';
   }
 }

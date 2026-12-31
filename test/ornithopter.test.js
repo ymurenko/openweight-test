@@ -3,29 +3,40 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { updatePlayerMotion } from '../src/game-logic.js';
 import {
   flightControlsFromKeys,
   normalizeOrnithopterModel,
   OrnithopterVehicle,
   ORNITHOPTER_LENGTH,
+  START_DURATION,
+  LIFTOFF_DURATION,
 } from '../src/ornithopter.js';
 
 function createSourceModel() {
   const source = new THREE.Group();
-  source.add(new THREE.Mesh(
+  const body = new THREE.Mesh(
     new THREE.BoxGeometry(4, 2, 2),
-    new THREE.MeshStandardMaterial(),
+    new THREE.MeshStandardMaterial({ name: 'MAIN.001' }),
+  );
+  source.add(body);
+  // This large wing makes it possible to prove that it is excluded from the
+  // fuselage collision hull.
+  source.add(new THREE.Mesh(
+    new THREE.BoxGeometry(4, 1, 20),
+    new THREE.MeshStandardMaterial({ name: 'BLADES' }),
   ));
   const rotor = new THREE.Object3D();
   rotor.name = 'Rotor';
   source.add(rotor);
-  const times = [0, 7, 29, 33.79166793823242];
+  const duration = 33.79166793823242;
+  const times = [0, 7, 15, 18, 28, duration];
   const values = [];
-  for (const angle of [0, 0, Math.PI, Math.PI * 2]) {
+  for (const angle of [0, 0, Math.PI / 2, Math.PI, Math.PI * 1.5, Math.PI * 2]) {
     const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
     values.push(quaternion.x, quaternion.y, quaternion.z, quaternion.w);
   }
-  const clip = new THREE.AnimationClip('source-flight', times.at(-1), [
+  const clip = new THREE.AnimationClip('source-flight', duration, [
     new THREE.QuaternionKeyframeTrack('Rotor.quaternion', times, values),
   ]);
   return { source, clip };
@@ -34,6 +45,19 @@ function createSourceModel() {
 function createAsset() {
   const { source, clip } = createSourceModel();
   return normalizeOrnithopterModel(source, [clip]);
+}
+
+function createVehicle(asset) {
+  return new OrnithopterVehicle(asset, {
+    site: { x: 0, z: 0, yaw: 0 },
+    heightAt: () => 0,
+    playArea: 100,
+  });
+}
+
+function advance(vehicle, seconds, controls = {}) {
+  const frames = Math.ceil(seconds * 60);
+  for (let frame = 0; frame < frames; frame += 1) vehicle.update(1 / 60, controls);
 }
 
 function disposeObject(root) {
@@ -48,8 +72,9 @@ function disposeObject(root) {
   materials.forEach((material) => material.dispose());
 }
 
-test('ornithopter normalization grounds and centers the supplied fuselage', () => {
+test('ornithopter normalization creates five stages and a fuselage-only hull', () => {
   const asset = createAsset();
+  const vehicle = createVehicle(asset);
   try {
     asset.model.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(asset.model);
@@ -59,70 +84,129 @@ test('ornithopter normalization grounds and centers the supplied fuselage', () =
     assert.ok(Math.abs(center.x) < 1e-5);
     assert.ok(Math.abs(center.z) < 1e-5);
     assert.ok(Math.abs(bounds.min.y) < 1e-5);
-    assert.ok(Math.abs(asset.animations.takeoff.duration - 7) < 0.05);
-    assert.ok(Math.abs(asset.animations.flight.duration - 22) < 0.05);
-    assert.ok(asset.animations.landing.duration > 4.7);
-    assert.equal(asset.animations.flight.tracks.length, 1);
-  } finally {
-    disposeObject(asset.model);
-  }
-});
-
-test('ornithopter takes off, flies with fly-by-wire controls, and lands automatically', () => {
-  const asset = createAsset();
-  const vehicle = new OrnithopterVehicle(asset, {
-    site: { x: 0, z: 0, yaw: 0 },
-    heightAt: () => 0,
-    playArea: 100,
-  });
-  try {
-    assert.equal(vehicle.mode, 'parked');
-    assert.equal(vehicle.enter(), true);
-    assert.equal(vehicle.enter(), false);
-    for (let frame = 0; frame < 421; frame += 1) vehicle.update(1 / 60, {});
-    assert.equal(vehicle.mode, 'flying');
-    assert.ok(vehicle.position.y > 7.9);
-
-    const startX = vehicle.position.x;
-    for (let frame = 0; frame < 60; frame += 1) {
-      vehicle.update(1 / 60, { forward: true, up: true });
-    }
-    assert.ok(vehicle.position.x > startX + 1);
-    assert.ok(vehicle.velocity.y > 0);
-
-    // A low altitude after takeoff starts the landing segment without E.
-    vehicle.position.y = 1;
-    vehicle.flightTime = 2;
-    assert.equal(vehicle.update(1 / 60, { down: true }), 'landing');
-    assert.equal(vehicle.mode, 'landing');
-    let landed = false;
-    for (let frame = 0; frame < 400; frame += 1) {
-      if (vehicle.update(1 / 60, {}) === 'landed') {
-        landed = true;
-        break;
-      }
-    }
-    assert.equal(landed, true);
-    assert.equal(vehicle.mode, 'parked');
-    assert.equal(vehicle.position.y, 0);
-    assert.ok(Object.values(vehicle.collider).every(Number.isFinite));
+    assert.deepEqual(Object.keys(asset.animations), [
+      'start', 'liftoff', 'flying', 'touchdown', 'powerdown',
+    ]);
+    assert.ok(Math.abs(asset.animations.start.duration - 7) < 0.001);
+    assert.ok(Math.abs(asset.animations.liftoff.duration - 8) < 0.001);
+    assert.ok(Math.abs(asset.animations.flying.duration - 3) < 0.001);
+    assert.ok(Math.abs(asset.animations.touchdown.duration - 10) < 0.001);
+    assert.ok(asset.animations.powerdown.duration > 5.7);
+    assert.equal(asset.animations.flying.tracks.length, 1);
+    assert.ok(asset.fuselageHull.triangles.length > 0);
+    assert.ok(asset.fuselageHull.solidPolygon.length >= 3);
+    const fullWidth = asset.localBounds.max.z - asset.localBounds.min.z;
+    const hullWidth = asset.fuselageHull.bounds.max.z - asset.fuselageHull.bounds.min.z;
+    assert.ok(hullWidth < fullWidth / 2, 'the moving wing must not define collision width');
+    assert.ok(vehicle.collider.maxZ - vehicle.collider.minZ < fullWidth / 2);
+    assert.ok(vehicle.collider.triangles.length > 0);
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
   }
 });
 
-test('ornithopter can request landing and maps keyboard flight controls', () => {
+test('ornithopter collision blocks the fuselage but not the moving wing area', () => {
   const asset = createAsset();
-  const vehicle = new OrnithopterVehicle(asset, {
-    site: { x: 0, z: 0, yaw: 0 },
+  const vehicle = createVehicle(asset);
+  const player = {
+    position: new THREE.Vector3(0, 0, 20),
+    verticalVelocity: 0,
+    grounded: true,
+  };
+  const move = () => updatePlayerMotion(player, {
+    dt: 1,
+    direction: { x: 0, z: -1 },
+    speed: 10,
+    colliders: [vehicle.collider],
     heightAt: () => 0,
+    playArea: 100,
   });
   try {
-    vehicle.enter();
-    for (let frame = 0; frame < 421; frame += 1) vehicle.update(1 / 60, {});
+    move();
+    assert.ok(Math.abs(player.position.z - 10) < 0.01, 'wing area must remain walkable');
+    move();
+    assert.ok(player.position.z >= 7.8, 'fuselage side hull must block the walker');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('ornithopter waits for start and liftoff, then flies and lands only on request', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    assert.equal(vehicle.mode, 'parked');
+    assert.equal(vehicle.enter(), true);
+    assert.equal(vehicle.mode, 'starting');
+    assert.equal(vehicle.enter(), false);
+    advance(vehicle, START_DURATION, { forward: true, up: true });
+    assert.equal(vehicle.mode, 'liftoff');
+    assert.equal(vehicle.position.x, 0, 'controls stay locked during start');
+    assert.equal(vehicle.position.y, 0);
+    advance(vehicle, 1, { forward: true, up: true });
+    assert.equal(vehicle.position.x, 0, 'controls stay locked during liftoff');
+    assert.ok(vehicle.position.y > 0);
+    advance(vehicle, LIFTOFF_DURATION - 1);
+    assert.equal(vehicle.mode, 'flying');
+    assert.ok(vehicle.position.y > 7.9);
+
+    const startX = vehicle.position.x;
+    advance(vehicle, 1, { forward: true, up: true });
+    assert.ok(vehicle.position.x > startX + 1);
+    assert.ok(vehicle.velocity.y > 0);
+
+    vehicle.position.y = 1;
+    vehicle.flightTime = 2;
+    assert.equal(vehicle.update(1 / 60, { down: true }), null);
+    assert.equal(vehicle.mode, 'flying', 'low altitude must not start an animation');
+    assert.equal(vehicle.canRequestLanding(), true);
     assert.equal(vehicle.requestLanding(), true);
+    assert.equal(vehicle.mode, 'touchdown');
+
+    let landed = false;
+    for (let frame = 0; frame < 700; frame += 1) {
+      if (vehicle.update(1 / 60, {}) === 'landed') {
+        landed = true;
+        break;
+      }
+    }
+    assert.equal(landed, true);
+    assert.equal(vehicle.mode, 'powerdown');
+    assert.equal(vehicle.position.y, 0);
+    assert.equal(vehicle.enter(), false, 'power-down must lock re-entry');
+
+    let ready = false;
+    for (let frame = 0; frame < 500; frame += 1) {
+      if (vehicle.update(1 / 60, {}) === 'ready') {
+        ready = true;
+        break;
+      }
+    }
+    assert.equal(ready, true);
+    assert.equal(vehicle.mode, 'parked');
+    assert.equal(vehicle.enter(), true);
+    assert.ok(Object.values(vehicle.collider).every((value) => (
+      typeof value !== 'number' || Number.isFinite(value)
+    )));
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('ornithopter rejects high-altitude landing and maps keyboard flight controls', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    vehicle.enter();
+    vehicle.update(START_DURATION, {});
+    vehicle.update(LIFTOFF_DURATION, {});
+    assert.equal(vehicle.mode, 'flying');
     assert.equal(vehicle.requestLanding(), false);
+    vehicle.position.y = 2;
+    assert.equal(vehicle.requestLanding(), true);
     const keys = new Set(['KeyW', 'KeyA', 'Space', 'ShiftRight']);
     assert.deepEqual(flightControlsFromKeys(keys), {
       forward: true,
@@ -138,7 +222,7 @@ test('ornithopter can request landing and maps keyboard flight controls', () => 
   }
 });
 
-test('optimized ornithopter asset is local and retains its skinned animation and license', async () => {
+test('optimized ornithopter asset retains skinned stages and a compact real fuselage hull', async () => {
   const assetUrl = new URL('../assets/ornithopter/scene.gltf', import.meta.url);
   const source = JSON.parse(readFileSync(assetUrl, 'utf8'));
   assert.equal(source.buffers[0].uri, 'scene.bin');
@@ -172,20 +256,32 @@ test('optimized ornithopter asset is local and retains its skinned animation and
     constructor(type, init = {}) { this.type = type; Object.assign(this, init); }
   };
   let asset;
+  let vehicle;
   try {
     const gltf = await new GLTFLoader().parseAsync(JSON.stringify(source), '');
     asset = normalizeOrnithopterModel(gltf.scene, gltf.animations);
     assert.equal(asset.sourceDuration, 33.79166793823242);
-    assert.equal(asset.animations.flight.tracks.length, 59);
-    const vehicle = new OrnithopterVehicle(asset, { heightAt: () => 0 });
+    assert.equal(asset.animations.flying.tracks.length, 59);
+    assert.equal(asset.animations.start.duration, 7);
+    assert.equal(asset.animations.liftoff.duration, 8);
+    assert.equal(asset.animations.flying.duration, 3);
+    assert.equal(asset.animations.touchdown.duration, 10);
+    assert.ok(asset.fuselageHull.triangles.length / 3 < 1000);
+    const fullWidth = asset.localBounds.max.z - asset.localBounds.min.z;
+    const hullWidth = asset.fuselageHull.bounds.max.z - asset.fuselageHull.bounds.min.z;
+    assert.ok(hullWidth < fullWidth / 2);
+    vehicle = new OrnithopterVehicle(asset, { heightAt: () => 0 });
     assert.equal(vehicle.mode, 'parked');
+    assert.equal(vehicle.collider.minY, 0);
     assert.equal(vehicle.enter(), true);
-    for (let frame = 0; frame < 421; frame += 1) vehicle.update(1 / 60, {});
+    vehicle.update(START_DURATION, {});
+    vehicle.update(LIFTOFF_DURATION, {});
     assert.equal(vehicle.mode, 'flying');
-    disposeObject(vehicle.model);
+    assert.ok(vehicle.position.y > 7.9);
   } finally {
     if (previousProgressEvent === undefined) delete globalThis.ProgressEvent;
     else globalThis.ProgressEvent = previousProgressEvent;
+    if (vehicle) disposeObject(vehicle.model);
     if (asset) disposeObject(asset.model);
   }
 });

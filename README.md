@@ -1,6 +1,6 @@
 # Arrakis — Desert Walk
 
-A Three.js desert game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, jump, and evade telegraphed sandworm attacks. The scene includes an atmospheric sky shader, wind-shaped simplex dunes, carved arroyos, varied angular rock clusters and natural landmarks, a crashed spice harvester, a flyable animated ornithopter, procedural sand and rock textures, animated wind-blown sand, textured glTF sandworm pop-ups with dust, physics-driven debris, and cinematic post-processing. Terrain, rocks, and the harvester hull support collision and landing. Rock side collision and landing use the transformed rock triangles rather than rectangular bounds, avoiding invisible corners and floating landing areas. The detailed playable terrain is 1560×1560 units with movement clamped to ±660; the distant terrain begins at ±780, surrounds the detailed mesh without overlapping it, and shares its detailed edge vertices so the visible sand and collision surface stay aligned. Broad, low, smooth dune ridges extend the horizon beyond the playable area. A half-height procedural desert mountain range rises beyond the expanded terrain to the north, tapering at both ends with varied peaks and warm rock colors in atmospheric haze.
+A Three.js desert game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, jump, and evade telegraphed sandworm attacks. The scene includes an atmospheric sky shader, wind-shaped simplex dunes, carved arroyos, varied angular rock clusters and natural landmarks, a crashed spice harvester, a flyable animated ornithopter, procedural sand and rock textures, animated wind-blown sand, textured glTF sandworm pop-ups with dust, physics-driven debris, and cinematic post-processing. Terrain, rocks, the harvester hull, and the ornithopter fuselage support collision and landing. Rock side collision and landing use the transformed rock triangles rather than rectangular bounds, avoiding invisible corners and floating landing areas. The detailed playable terrain is 1560×1560 units with movement clamped to ±660; the distant terrain begins at ±780, surrounds the detailed mesh without overlapping it, and shares its detailed edge vertices so the visible sand and collision surface stay aligned. Broad, low, smooth dune ridges extend the horizon beyond the playable area. A half-height procedural desert mountain range rises beyond the expanded terrain to the north, tapering at both ends with varied peaks and warm rock colors in atmospheric haze.
 
 ## Run
 
@@ -19,16 +19,16 @@ Open the local address printed by the server. The server uses Node's built-in HT
 - **Mouse** — look around (click the game to capture the pointer)
 - **Shift** — sprint
 - **Space** — jump when grounded; land on terrain, rock, or harvester surfaces
-- **E** — enter a nearby ornithopter; while flying, request landing
+- **E** — enter a nearby ornithopter; while flying low enough, request touchdown
 - **Esc** — release the pointer and pause
 
-While flying the ornithopter, **W/S** move forward/back, **A/D** turn, and **Space/Shift** climb/descend. The camera switches to third person, the supplied takeoff animation plays, and the in-flight animation loops. Descending close to the ground automatically plays the landing animation; landing returns you to first-person walking beside the aircraft.
+While flying the ornithopter, **W/S** move forward/back, **A/D** turn, and **Space/Shift** climb/descend. The mouse orbits the third-person camera without changing the flight controls. After entering, the start (0–7s) and liftoff (7–15s) stages play automatically; controls unlock for the flying stage (15–18s), which loops only during flight. Low altitude shows **Press E to land** instead of triggering an animation automatically. Touchdown (18–28s) returns you to first-person walking beside the aircraft, then the power-down stage (28–34s) continues and re-entry stays locked until it completes.
 
 A sandworm marks its strike area with a pulsing ring and a directional distance readout. The supplied Dune Sandworm glTF is rotated upright, centered, and scaled to the attack area; its long body extends below the sand during the same timed pop-up. The model has no animation clips, so its mouth and body pose remain static while the whole worm rises and falls. Move outside the ring as the worm makes its pop-up. Hits remove 34 vitality, trigger a damage flash and camera shake, and surviving an attack increases the survival counter. A hit also requires an unobstructed line from the worm's terrain-level target to the player, so rocks and the harvester hull block attacks. Each impact releases a bounded pool of Cannon-es debris that falls and collides with the ground.
 
 A crashed spice harvester landmark rests west of the spawn area, tilted and partially buried in the sand. Its supplied glTF is normalized to a 42-unit length and uses a lightweight oriented hull with a convex side outline and triangle landing surfaces. A broad sand dune rises behind it and provides a natural route to the rear roof edge. The browser asset is an offline, vertex-clustered derivative of the original model, merged into seven material batches with its base-color textures retained.
 
-An Atreides ornithopter is parked north of the spawn. Walk close and press **E** to enter it. Its local glTF derivative preserves the supplied skinned mesh and 33.8-second takeoff, flight, and landing animation; the flight controller adds smooth helicopter-like thrust, turning, altitude control, and automatic low-altitude landing.
+An Atreides ornithopter is parked north of the spawn. Walk close and press **E** to pilot it. Its local glTF derivative preserves the supplied skinned mesh and 33.8-second animation, split into five independently triggered stages. A convex collision hull is built from the skinned `MAIN.001` fuselage meshes; the moving `BLADES` wings are excluded. The flight controller adds smooth helicopter-like thrust, turning, altitude control, and prompt-driven landing.
 
 The optional performance monitor in the upper-left shows FPS and frame time; click it to cycle panels. The cinematic pipeline uses ambient occlusion, depth of field, bloom, film grain, vignette, color grading, and ACES tone mapping.
 
@@ -51,7 +51,7 @@ This work is based on "Atreides ornithopter from Dune" (https://sketchfab.com/3d
 - `src/environment.js` — deterministic instanced boulders, slabs, shards, buried rocks, natural landmarks, and triangle-backed collision geometry
 - `src/sites.js` — shared landmark placement constants
 - `src/harvester.js` — local glTF loading, normalization, crashed-landmark placement, and lightweight oriented-hull collision
-- `src/ornithopter.js` — local skinned glTF loading, animation segmentation, fly-by-wire flight, takeoff/landing state, and third-person vehicle support
+- `src/ornithopter.js` — local skinned glTF loading, five-stage animation state, fuselage-hull collision, fly-by-wire flight, and third-person vehicle support
 - `src/textures.js` — generated simplex-noise sand and rock textures
 - `src/worm.js` — glTF loading/normalization, warning markers, sandworm pop-ups, and dust animation
 - `assets/sandworm/` — reviewed local glTF, geometry buffer, textures, and CC-BY-4.0 license notice

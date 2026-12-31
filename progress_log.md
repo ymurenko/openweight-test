@@ -35,7 +35,7 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M3 — Dune-inspired environmental storytelling
 
-**Status: Sub-task 2 completed — browser review approved; sub-task 3 implemented — awaiting browser review**
+**Status: Sub-task 2 completed — browser review approved; sub-task 3 revision implemented — awaiting browser review**
 
 1. [x] Increase each playable dimension by 3x (520→1560 units; play bounds ±220→±660), with the distant terrain starting at ±780.
 2. [x] Add a crashed spice harvester as a landmark. Use the gltf inside assets/dune__spice_harvester.zip — completed after browser approval
@@ -212,6 +212,15 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Real optimized glTF parsed in Node with textures disabled: animation segments, normalization, takeoff, and vehicle creation passed. Animation-phase inspection found the blade/leg transitions in the expected takeoff and landing intervals. Synthetic flight regressions cover controls, automatic landing, manual landing, and collider finiteness.
 - **[tested]** Full `npm test`: 50 passed, 0 failed. Syntax checks and `git diff --check` passed. On isolated port 3001, the game, flight module, glTF, binary, PNG, and license routes all returned HTTP 200 with the expected content types.
 - **[not tested]** Browser/WebGL visual review of the model orientation, animation transitions, third-person camera, and flight feel; no browser is installed in this environment.
+
+### Ornithopter flight revision — 2026-12-30
+
+- Replaced the full-model rectangular collider with a convex hull generated from the skinned `MAIN.001` fuselage meshes at the landed pose. The moving `BLADES` wing meshes are excluded; the real hull has 444 triangles and a 14-point side outline instead of the former full-span box.
+- Added mouse orbit look to the third-person camera. The view follows the aircraft heading by default while preserving the player's look offset, and flight controls remain independent of the camera.
+- Split the source animation into start (0–7s), liftoff (7–15s), flying (15–18s), touchdown (18–28s), and power-down (28–34s). Start and liftoff lock controls for 15 seconds; only the flying segment repeats during flight. Low altitude no longer starts an animation and instead shows **Press E to land** when landing is available.
+- Touchdown now returns the player to walking and starts power-down after exit. The aircraft continues updating on foot, and re-entry remains locked until power-down completes. Nearby ready and low-altitude prompts use the requested **Press E to pilot** and **Press E to land** text.
+- **[tested]** Full `npm test`: 51 passed, 0 failed, including real glTF parsing, five-stage timing, controls lock, prompt-only landing, power-down re-entry lock, and movement tests showing wing areas remain walkable while the fuselage blocks.
+- **[tested]** Syntax checks and `git diff --check` passed. On isolated port 3002, the game, flight module, `ConvexGeometry` addon, glTF, binary, PNG, and license routes all returned HTTP 200 with the expected content types. Browser/WebGL visual review of the revised hull, camera orbit, prompts, and animation transitions remains **not tested** because no browser is installed.
 
 - M1 and M2 originally required no external textures, HDRIs, or models. The sandworm, harvester, and ornithopter glTFs are separately reviewed external assets with their licenses and attribution included.
 - Any future external asset requires a separate license and safety review.
