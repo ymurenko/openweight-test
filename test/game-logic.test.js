@@ -42,8 +42,9 @@ test('attack collision uses horizontal distance', () => {
   assert.equal(horizontalDistance(player, target), 5);
   assert.equal(attackHitsPlayer(player, target, 5), true);
   assert.equal(attackHitsPlayer(player, target, 4.9), false);
-  assert.equal(attackHitsPlayer(player, target, 5, false), false,
-    'a stationary walker is never hit by a strike');
+  const stationaryPlayer = { ...player, moving: false };
+  assert.equal(attackHitsPlayer(stationaryPlayer, target, 5), true,
+    'an attack already in progress still hits a stationary walker');
 });
 
 test('player exit placement searches around blocking aircraft geometry', () => {

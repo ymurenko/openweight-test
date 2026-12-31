@@ -258,4 +258,14 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[not tested]** Browser/WebGL visual, dust-effect, performance, and handling review remains pending because no browser is installed.
 
 - M1 and M2 originally required no external textures, HDRIs, or models. The sandworm, harvester, and ornithopter glTFs are separately reviewed external assets with their licenses and attribution included.
+
+### Restored sandworm popups — 2026-12-31
+
+- Restored the textured glTF sandworm, its original rise/fall animation, mouth light, and dust instead of the dust-only cloud.
+- Doubled the pre-dust worm and strike-area dimensions: 16.4-unit attack radius, 32.8-unit worm diameter, and 64-unit popup volume. Retained the 18–26 second cooldown and one-active-warning limit.
+- Standing still now suppresses only new attacks. Existing warnings and eruptions continue, including strike damage against a stationary player.
+- **[tested]** Full `npm test`: 62 passed, 0 failed. Focused worm and game-logic tests passed (19 tests). Syntax checks and `git diff --check` passed.
+- **[tested]** The real sandworm glTF loaded, normalized, cloned, and produced a visible finite popup transform in Node.
+- **[not tested]** Browser/WebGL visual review of the restored popup and its 2× scale remains pending because no browser is installed.
+
 - Any future external asset requires a separate license and safety review.

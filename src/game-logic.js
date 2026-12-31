@@ -32,10 +32,9 @@ export function horizontalDistance(first, second) {
   return Math.hypot(first.x - second.x, first.z - second.z);
 }
 
-export function attackHitsPlayer(playerPosition, targetPosition, radius, moving = true) {
-  // A stationary walker is outside the attack's damage check. The dust warning
-  // still plays, but standing still is always a safe way to avoid a strike.
-  return moving && horizontalDistance(playerPosition, targetPosition) <= radius;
+export function attackHitsPlayer(playerPosition, targetPosition, radius) {
+  // Movement gates new attack spawning; it does not cancel an existing strike.
+  return horizontalDistance(playerPosition, targetPosition) <= radius;
 }
 
 const SEGMENT_EPSILON = 1e-7;

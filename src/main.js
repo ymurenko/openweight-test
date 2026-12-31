@@ -37,6 +37,7 @@ import {
   ATTACK_RADIUS,
   ATTACK_INTERVAL_MAX,
   ATTACK_INTERVAL_MIN,
+  loadSandwormModel,
   SandwormVisual,
   WARNING_DURATION,
 } from './worm.js';
@@ -61,10 +62,12 @@ const flightData = document.querySelector('#flight-data');
 const flightSpeed = document.querySelector('#flight-speed');
 const flightAltitude = document.querySelector('#flight-altitude');
 
+let sandwormModel;
 let harvesterModel;
 let ornithopterAsset;
 try {
-  [harvesterModel, ornithopterAsset] = await Promise.all([
+  [sandwormModel, harvesterModel, ornithopterAsset] = await Promise.all([
+    loadSandwormModel(),
     loadHarvesterModel(),
     loadOrnithopterModel(),
   ]);
@@ -332,7 +335,7 @@ function resetGame() {
   threatLabel.classList.remove('active');
   messageLabel.textContent = '';
   startScreen.querySelector('.eyebrow').textContent = 'A FIRST-PERSON DESERT EXPERIENCE';
-  startScreen.querySelector('.intro').innerHTML = 'Walk the dunes. Watch the ground.<br />When dust rises, keep moving.';
+  startScreen.querySelector('.intro').innerHTML = 'Walk the dunes. Watch the ground.<br />When a worm surfaces, get clear.';
   startButton.innerHTML = 'ENTER THE DESERT <span>→</span>';
   updateHud();
 }
@@ -424,9 +427,9 @@ function tryJump() {
 
 function spawnAttack() {
   const target = player.position.clone();
-  const visual = new SandwormVisual(scene, target);
+  const visual = new SandwormVisual(scene, target, sandwormModel);
   attacks.push({ target, visual, age: 0, struck: false });
-  threatLabel.textContent = 'DUST CLOUD RISING — KEEP MOVING';
+  threatLabel.textContent = 'SANDWORM SURFACING — MOVE!';
 }
 
 function damagePlayer(amount) {
@@ -456,16 +459,9 @@ function updateAttacks(dt) {
     threatLabel.classList.remove('active');
     return;
   }
-  if (!player.moving) {
-    // Standing still is a complete defense, not merely reduced damage. Cancel
-    // a warning before it can erupt if the walker stops during the telegraph.
-    for (let index = attacks.length - 1; index >= 0; index -= 1) {
-      const attack = attacks[index];
-      if (attack.struck) continue;
-      attack.visual.dispose();
-      attacks.splice(index, 1);
-    }
-  } else if (attacks.length === 0) {
+  if (player.moving && attacks.length === 0) {
+    // Only new attacks are suppressed while standing still. An attack that
+    // already started continues its warning, eruption, damage, and cleanup.
     attackTimer -= dt;
     if (attackTimer <= 0) {
       spawnAttack();
@@ -483,14 +479,13 @@ function updateAttacks(dt) {
       debris.spawn(attack.visual.target);
       const distance = horizontalDistance(player.position, attack.target);
       cameraShake = Math.max(cameraShake, distance < 20 ? 0.28 : 0.08);
-      const hit = attackHitsPlayer(
-        player.position, attack.target, ATTACK_RADIUS, player.moving,
-      ) && attackHasLineOfSight(player.position, attack.visual.target, rockColliders);
+      const hit = attackHitsPlayer(player.position, attack.target, ATTACK_RADIUS)
+        && attackHasLineOfSight(player.position, attack.visual.target, rockColliders);
       if (hit) {
         damagePlayer(34);
       } else {
         survivedAttacks += 1;
-        showMessage('SURVIVED — THE DUST SETTLES', 2);
+        showMessage('SURVIVED — THE WORM PASSES', 2);
         updateHud();
       }
     }
@@ -502,7 +497,7 @@ function updateAttacks(dt) {
 
   const warningAttack = attacks.find((attack) => !attack.struck);
   threatLabel.textContent = warningAttack
-    ? `DUST CLOUD RISING — KEEP MOVING · ${threatDirection(warningAttack)}`
+    ? `SANDWORM SURFACING — ${threatDirection(warningAttack)}`
     : '';
   threatLabel.classList.toggle('active', Boolean(warningAttack));
 }
