@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { updatePlayerMotion } from '../src/game-logic.js';
 import { makeHarvesterHull } from '../src/harvester.js';
+import { OrnithopterAudio } from '../src/ornithopter-audio.js';
 import {
   FLIGHT_SPEED,
   flightControlsFromKeys,
@@ -50,12 +51,62 @@ function createAsset() {
   return normalizeOrnithopterModel(source, [clip]);
 }
 
-function createVehicle(asset) {
+function createVehicle(asset, options = {}) {
   return new OrnithopterVehicle(asset, {
     site: { x: 0, z: 0, yaw: 0 },
     heightAt: () => 0,
     playArea: 100,
+    ...options,
   });
+}
+
+class FakeAudioSource {
+  constructor() {
+    this.playbackRate = { value: 1 };
+    this.loop = false;
+    this.stopped = false;
+  }
+
+  connect() {}
+  start() { this.started = true; }
+  stop() { this.stopped = true; }
+  disconnect() {}
+}
+
+class FakeAudioContext {
+  constructor() {
+    this.currentTime = 0;
+    this.state = 'running';
+    this.destination = {};
+    this.sources = [];
+  }
+
+  createBufferSource() {
+    const source = new FakeAudioSource();
+    this.sources.push(source);
+    return source;
+  }
+
+  async resume() { this.state = 'running'; }
+  async close() { this.state = 'closed'; }
+}
+
+function createTestAudio(durations = { start: 1, flight: 6, landing: 12 }) {
+  const context = new FakeAudioContext();
+  const buffers = Object.fromEntries(Object.entries(durations).map(
+    ([name, duration]) => [name, { duration }],
+  ));
+  return { audio: new OrnithopterAudio(context, buffers), context };
+}
+
+function advanceAudioFrames(vehicle, context, seconds, controls = {}) {
+  const frames = Math.ceil(seconds * 60);
+  let event = null;
+  for (let frame = 0; frame < frames; frame += 1) {
+    context.currentTime += 1 / 60;
+    event = vehicle.update(1 / 60, controls);
+  }
+  return event;
 }
 
 function advance(vehicle, seconds, controls = {}) {
@@ -92,12 +143,21 @@ test('ornithopter normalization creates five stages and a fuselage-only hull', (
     ]);
     assert.ok(Math.abs(asset.animations.start.duration - 11) < 0.001);
     assert.ok(Math.abs(asset.animations.liftoff.duration - 5) < 0.001);
-    assert.ok(Math.abs(asset.animations.flying.duration - 2) < 0.001);
+    assert.ok(Math.abs(asset.animations.flying.duration - 6) < 0.001,
+      'three two-second passes match the six-second flight audio loop');
     assert.ok(Math.abs(asset.animations.touchdown.duration - 10) < 0.001);
     assert.ok(asset.animations.powerdown.duration > 5.7);
     assert.ok(asset.cameraPivots.landed.isVector3);
     assert.ok(asset.cameraPivots.flying.isVector3);
     assert.equal(asset.animations.flying.tracks.length, 1);
+    const flightTrack = asset.animations.flying.tracks[0];
+    const flightInterpolant = flightTrack.createInterpolant();
+    const firstPass = Array.from(flightInterpolant.evaluate(1));
+    for (const time of [3, 5]) {
+      const laterPass = Array.from(flightInterpolant.evaluate(time));
+      assert.ok(firstPass.every((value, index) => Math.abs(value - laterPass[index]) < 0.0001),
+        'each audio loop contains three matching animation passes');
+    }
     assert.ok(asset.fuselageHull.triangles.length > 0);
     assert.ok(asset.fuselageHull.solidPolygon.length >= 3);
     const fullWidth = asset.localBounds.max.z - asset.localBounds.min.z;
@@ -112,6 +172,96 @@ test('ornithopter normalization creates five stages and a fuselage-only hull', (
     assert.equal(fuselageMaterial.depthTest, true);
     assert.equal(fuselageMaterial.alphaTest, 0.5, 'texture cutouts remain supported');
   } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('ornithopter audio player gives each clip exclusive ownership', () => {
+  const { audio, context } = createTestAudio();
+  assert.equal(audio.play('start'), true);
+  const startSource = context.sources[0];
+  assert.equal(audio.play('flight', { loop: true }), true);
+  assert.equal(startSource.stopped, true, 'startup stops before flight begins');
+  const flightSource = context.sources[1];
+  assert.equal(audio.finishLoop(), true);
+  assert.equal(flightSource.loop, false, 'flight finishes its current loop');
+  assert.equal(audio.play('landing'), true);
+  assert.equal(flightSource.stopped, true, 'landing stops flight before playback');
+  assert.equal(audio.current.name, 'landing');
+  audio.stop();
+  assert.equal(audio.current, null);
+});
+
+test('ornithopter holds flight until a long startup clip finishes', () => {
+  const asset = createAsset();
+  const { audio, context } = createTestAudio({ start: 30, flight: 6, landing: 12 });
+  const vehicle = createVehicle(asset, { audio });
+  try {
+    vehicle.enter();
+    context.currentTime += START_DURATION;
+    vehicle.update(START_DURATION);
+    context.currentTime += LIFTOFF_DURATION;
+    vehicle.update(LIFTOFF_DURATION);
+    assert.equal(vehicle.mode, 'liftoff');
+    assert.equal(audio.current.name, 'start');
+    context.currentTime += 14;
+    vehicle.update(1 / 60);
+    assert.equal(vehicle.mode, 'flying');
+    assert.equal(audio.current.name, 'flight');
+    assert.equal(context.sources[0].stopped, true, 'startup is stopped before flight starts');
+  } finally {
+    audio.stop();
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('ornithopter landing waits for the flight loop and longer landing audio', () => {
+  const asset = createAsset();
+  const { audio, context } = createTestAudio({ start: 1, flight: 6, landing: 12 });
+  const vehicle = createVehicle(asset, { audio });
+  try {
+    vehicle.enter();
+    assert.equal(audio.current.name, 'start');
+    advanceAudioFrames(vehicle, context, START_DURATION);
+    assert.equal(vehicle.mode, 'liftoff');
+    advanceAudioFrames(vehicle, context, LIFTOFF_DURATION);
+    assert.equal(vehicle.mode, 'flying');
+    assert.equal(audio.current.name, 'flight');
+    assert.equal(audio.current.loop, true);
+
+    advanceAudioFrames(vehicle, context, 2);
+    vehicle.position.y = 1;
+    vehicle.pitch = 0;
+    vehicle.roll = 0;
+    vehicle.velocity.set(0, 0, 0);
+    assert.equal(vehicle.requestLanding(), true);
+    assert.equal(vehicle.mode, 'touchdown');
+    assert.equal(vehicle.landingPending, true);
+    assert.equal(audio.current.name, 'flight');
+    assert.equal(audio.current.loop, false);
+    assert.equal(vehicle.requestLanding(), false, 'a pending landing cannot be restarted');
+
+    advanceAudioFrames(vehicle, context, 1);
+    assert.equal(vehicle.landingPending, true, 'the current flight loop is still playing');
+    assert.equal(audio.current.name, 'flight');
+    advanceAudioFrames(vehicle, context, 3);
+    assert.equal(vehicle.landingPending, false, 'touchdown starts at the loop boundary');
+    assert.equal(audio.current.name, 'landing');
+    assert.equal(context.sources[1].stopped, true, 'flight audio is stopped first');
+
+    const touchdownEvent = advanceAudioFrames(vehicle, context, 10);
+    assert.equal(touchdownEvent, null);
+    assert.equal(vehicle.mode, 'touchdown',
+      'the longer landing clip keeps the aircraft inoperable after touchdown animation');
+    assert.equal(audio.current.name, 'landing');
+    const landedEvent = advanceAudioFrames(vehicle, context, 2);
+    assert.equal(landedEvent, 'landed');
+    assert.equal(vehicle.mode, 'powerdown');
+    assert.equal(audio.current, null, 'landing audio has ended before power-down');
+  } finally {
+    audio.stop();
     disposeObject(asset.model);
     disposeObject(vehicle.model);
   }
@@ -715,7 +865,7 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
     assert.equal(asset.animations.flying.tracks.length, 59);
     assert.equal(asset.animations.start.duration, 11);
     assert.equal(asset.animations.liftoff.duration, 5);
-    assert.equal(asset.animations.flying.duration, 2);
+    assert.equal(asset.animations.flying.duration, 6);
     assert.equal(asset.animations.touchdown.duration, 10);
     assert.ok(asset.cameraPivots.flying.x > asset.cameraPivots.landed.x);
     assert.ok(asset.cameraPivots.flying.y > asset.cameraPivots.landed.y + 3);

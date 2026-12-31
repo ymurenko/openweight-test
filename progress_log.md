@@ -311,4 +311,15 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 
 - User browser review: “Tested, looks good.” M3 is complete and verified; M4 is ready for the next instruction.
 
+### Ornithopter sound — 2026-12-31
+
+- Added exclusive Web Audio playback for `ornithopter_start.wav`, `ornithopter_flight.wav`, and `ornithopter_landing.wav`; starting a clip stops the previous source.
+- Combined the two-second flight animation into three passes matching the six-second flight loop. Animation and audio share the existing 1×, 1.25×, and 1.5× motion-dependent playback rates.
+- Landing requests let the current flight loop finish before touchdown and landing audio begin. A longer landing clip holds the final pose and keeps the aircraft/player locked until both it and the touchdown animation finish.
+- Added fake-Web-Audio regressions for clip exclusivity, long startup clips, loop-boundary landing, and the extended landing lock. Audio suspends and resumes with the game clock.
+- Moved the supplied clips into `assets/` at the loader's paths and verified their durations with Python's standard-library WAV reader: start 16.000 s, flight 6.000 s, landing 14.296812 s.
+- **[tested]** Full `npm test`: 67 passed, 0 failed. Syntax checks for changed JavaScript files and `git diff --check` passed.
+- **[blocked]** The account rules prohibit committing binary files, so the WAV binaries remain untracked locally and are not included in the code commit. They are present at the correct paths for local browser testing.
+- **[not tested]** Actual WAV playback and browser review; no browser is installed.
+
 - Any future external asset requires a separate license and safety review.

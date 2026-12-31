@@ -13,6 +13,7 @@ import {
   LANDING_PROMPT_HEIGHT,
   OrnithopterVehicle,
 } from './ornithopter.js';
+import { loadOrnithopterAudio } from './ornithopter-audio.js';
 import { DebrisField } from './physics.js';
 import {
   attackHasLineOfSight,
@@ -65,11 +66,16 @@ const flightAltitude = document.querySelector('#flight-altitude');
 let sandwormModel;
 let harvesterModel;
 let ornithopterAsset;
+let ornithopterAudio;
 try {
-  [sandwormModel, harvesterModel, ornithopterAsset] = await Promise.all([
+  [sandwormModel, harvesterModel, ornithopterAsset, ornithopterAudio] = await Promise.all([
     loadSandwormModel(),
     loadHarvesterModel(),
     loadOrnithopterModel(),
+    loadOrnithopterAudio().catch((error) => {
+      console.warn('Ornithopter audio could not be initialized; continuing without it.', error);
+      return null;
+    }),
   ]);
 } catch (error) {
   loadingLabel.textContent = 'DESERT MODEL FAILED TO LOAD';
@@ -155,6 +161,7 @@ rockColliders.push(...harvester.colliders);
 const ornithopter = new OrnithopterVehicle(ornithopterAsset, {
   heightAt,
   colliders: rockColliders,
+  audio: ornithopterAudio,
 });
 scene.add(ornithopter.group);
 // The parked aircraft is solid to the walker, but is not added to the attack
@@ -340,11 +347,19 @@ function resetGame() {
   updateHud();
 }
 
+function syncOrnithopterAudio() {
+  const operation = paused || !started
+    ? ornithopterAudio?.suspend?.()
+    : ornithopterAudio?.unlock?.();
+  operation?.catch?.(() => {});
+}
+
 function startGame() {
   if (gameOver) resetGame();
   gameOver = false;
   started = true;
   paused = false;
+  syncOrnithopterAudio();
   startScreen.classList.add('hidden');
   pauseScreen.classList.add('hidden');
   hud.classList.remove('hidden');
@@ -358,6 +373,7 @@ function endGame() {
   exitPending = false;
   gameOver = true;
   paused = false;
+  syncOrnithopterAudio();
   keys.clear();
   hud.classList.add('hidden');
   pauseScreen.classList.add('hidden');
@@ -680,6 +696,7 @@ document.addEventListener('pointerlockchange', () => {
   paused = !pointerLocked;
   pauseScreen.classList.toggle('hidden', pointerLocked);
   if (paused) keys.clear();
+  syncOrnithopterAudio();
 });
 canvas.addEventListener('click', () => {
   if (started && !pointerLocked) canvas.requestPointerLock?.();
