@@ -248,6 +248,11 @@ test('ornithopter trades climb airspeed for a capped faster nose-down descent', 
     const levelResponse = settleAirspeed({ forward: true }, 15);
     const descentResponse = settleAirspeed({ forward: true, down: true }, 15);
     assert.ok(descentResponse > levelResponse * 1.1, 'descent begins accelerating sooner');
+    // Before the speed cap, horizontal velocity directly exposes the ramp.
+    // The former 4.5 response rate is now halved to 2.25 for a dive.
+    const expectedSlowResponse = 1 - Math.exp(-(15 / 60) * 2.25);
+    assert.ok(Math.abs(descentResponse - FLIGHT_SPEED * 2 * expectedSlowResponse) < 0.01,
+      'nose-down acceleration takes twice as long to approach maximum speed');
     const levelSpeed = settleAirspeed({ forward: true });
     assert.ok(levelSpeed > 33, 'level flight retains the increased base speed');
     const climbSpeed = settleAirspeed({ forward: true, up: true });

@@ -285,4 +285,11 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Full `npm test`: 63 passed, 0 failed. Syntax checks for the changed JavaScript files and `git diff --check` passed.
 - **[not tested]** Browser/WebGL review of dive feel and hover strafing remains pending because no browser is installed.
 
+### Slower nose-down acceleration — 2026-12-31
+
+- Halved the ornithopter's response rate during a dive, doubling the exponential acceleration time constant while preserving the 72 units/s maximum total speed and all hover-strafing controls.
+- Added a numerical early-ramp regression as well as the existing sustained-dive and speed-cap checks.
+- **[tested]** Full `npm test`: 63 passed, 0 failed. Syntax checks for the changed JavaScript files and `git diff --check` passed.
+- **[not tested]** Browser/WebGL review of the slower acceleration remains pending because no browser is installed.
+
 - Any future external asset requires a separate license and safety review.
