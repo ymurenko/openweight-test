@@ -5,7 +5,10 @@ export const SOUND_EFFECT_URLS = Object.freeze({
   run: '/assets/footsteps_run_loop.wav',
 });
 
-export const FOOTSTEP_GAIN = 0.75;
+// Footsteps are half of their original 0.75 gain. Eruption gain is allowed
+// above unity so the requested 50% louder mix is not silently clamped.
+export const FOOTSTEP_GAIN = 0.75 * 0.5;
+export const ERUPTION_GAIN = 1.5;
 export const WIND_FADE_DURATION = 2;
 const ERUPTION_REFERENCE_DISTANCE = 40;
 
@@ -13,7 +16,7 @@ const ERUPTION_REFERENCE_DISTANCE = 40;
 // prominent while distant attacks become quieter without cutting them off.
 export function eruptionDistanceGain(distance) {
   const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0;
-  return 1 / (1 + safeDistance / ERUPTION_REFERENCE_DISTANCE);
+  return ERUPTION_GAIN / (1 + safeDistance / ERUPTION_REFERENCE_DISTANCE);
 }
 
 function disconnectClip(clip) {
@@ -78,7 +81,9 @@ export class Soundscape {
   setGain(name, value) {
     const clip = this.clips.get(name);
     if (!clip || !Number.isFinite(value)) return;
-    clip.gainNode.gain.value = Math.max(0, Math.min(1, value));
+    // Only the eruption may exceed unity; other channels retain their caps.
+    const maximum = name === 'eruption' ? Infinity : 1;
+    clip.gainNode.gain.value = Math.max(0, Math.min(maximum, value));
   }
 
   startWind() {
@@ -122,7 +127,7 @@ export class Soundscape {
   }
 
   playEruption({ distance = 0, playbackRate = 1 } = {}) {
-    const clip = this.play('eruption', { playbackRate });
+    const clip = this.play('eruption', { playbackRate, gain: ERUPTION_GAIN });
     this.setEruptionDistance(distance);
     return clip;
   }

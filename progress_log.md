@@ -348,4 +348,11 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - Added fake-Web-Audio and worm-timeline regressions. **[tested]** Full `npm test`: 72 passed, 0 failed; syntax checks and `git diff --check` passed.
 - **[not tested]** Browser listening review and audible fade/distance tuning; no browser is installed.
 
+### Sound effect gain adjustment — 2026-12-31
+
+- Increased sandworm eruption gain by 50% (1.5× the previous distance-based gain), allowing Web Audio gain above unity instead of clamping it to 1.
+- Reduced walk and run footstep gain by 50% relative to the original 0.75 gain, resulting in 0.375 gain for both loops.
+- Updated gain regressions and documentation. **[tested]** Full `npm test`: 72 passed, 0 failed; syntax checks and `git diff --check` passed.
+- **[not tested]** Browser listening review; no browser is installed.
+
 - Any future external asset requires a separate license and safety review.

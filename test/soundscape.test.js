@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ERUPTION_GAIN,
   FOOTSTEP_GAIN,
   Soundscape,
   eruptionDistanceGain,
@@ -67,13 +68,13 @@ test('wind loops independently and fades without resetting on resume', () => {
   assert.equal(context.sources.length, 1);
 });
 
-test('walk and run footsteps are exclusive grounded loops at 75 percent gain', () => {
+test('walk and run footsteps are exclusive grounded loops at 37.5 percent gain', () => {
   const { audio } = createSoundscape();
   audio.updateFootsteps(true, false);
   const walk = audio.clips.get('walk');
   assert.equal(walk.loop, true);
   assert.equal(walk.gainNode.gain.value, FOOTSTEP_GAIN);
-  assert.equal(FOOTSTEP_GAIN, 0.75);
+  assert.equal(FOOTSTEP_GAIN, 0.375);
   assert.equal(audio.clips.has('run'), false);
 
   audio.updateFootsteps(true, true);
@@ -81,7 +82,7 @@ test('walk and run footsteps are exclusive grounded loops at 75 percent gain', (
   assert.equal(audio.clips.has('walk'), false);
   const run = audio.clips.get('run');
   assert.equal(run.loop, true);
-  assert.equal(run.gainNode.gain.value, 0.75);
+  assert.equal(run.gainNode.gain.value, 0.375);
 
   audio.updateFootsteps(false, false);
   assert.equal(run.source.stopped, true);
@@ -92,14 +93,15 @@ test('walk and run footsteps are exclusive grounded loops at 75 percent gain', (
 test('eruption gain falls with listener distance and can be stopped', () => {
   const { audio } = createSoundscape();
   const clip = audio.playEruption({ distance: 0, playbackRate: 0.5 });
-  assert.equal(clip.gainNode.gain.value, 1);
+  assert.equal(ERUPTION_GAIN, 1.5);
+  assert.equal(clip.gainNode.gain.value, 1.5, 'close eruption is 50% louder');
   assert.equal(clip.source.playbackRate.value, 0.5);
   audio.setEruptionDistance(40);
-  assert.equal(clip.gainNode.gain.value, 0.5);
+  assert.equal(clip.gainNode.gain.value, 0.75);
   audio.setEruptionDistance(80);
-  assert.ok(clip.gainNode.gain.value < 0.5);
+  assert.ok(clip.gainNode.gain.value < 0.75);
   assert.ok(eruptionDistanceGain(100) < eruptionDistanceGain(10));
-  assert.equal(eruptionDistanceGain(-10), 1);
+  assert.equal(eruptionDistanceGain(-10), 1.5);
   audio.stop('eruption');
   assert.equal(clip.source.stopped, true);
   assert.equal(audio.clips.has('eruption'), false);
