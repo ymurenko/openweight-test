@@ -205,7 +205,8 @@ function animationSegment(source, name, start, end) {
 }
 
 // A six-second flight sound contains three passes of the two-second flight
-// animation. Concatenate the passes into one clip so both can loop together.
+// animation. Concatenate the passes into one clip; motion can adjust the wing
+// animation independently without changing the sound's playback rate.
 function repeatAnimationClip(source, repetitions) {
   const duration = source.duration;
   const tracks = source.tracks.map((track) => {
@@ -1399,7 +1400,8 @@ export class OrnithopterVehicle {
 
   updateLandingWait(dt) {
     const rate = this.flightAnimationRate();
-    this.audio?.setPlaybackRate?.(rate);
+    // The flight sound keeps its original pitch and duration. Only the wing
+    // animation responds to the current flight state.
     this.mixer.update(dt * rate);
     this.syncTransform();
     this.updateCollider();
@@ -1552,10 +1554,7 @@ export class OrnithopterVehicle {
       this.roll = this.takeoffRoll;
       this.velocity.set(0, 1.5, 0);
       this.playAction('flying', THREE.LoopRepeat);
-      this.audio?.play('flight', {
-        loop: true,
-        playbackRate: this.flightAnimationRate(),
-      });
+      this.audio?.play('flight', { loop: true, playbackRate: 1 });
       this.syncTransform();
       this.updateCollider();
       return 'took-off';
@@ -1564,10 +1563,9 @@ export class OrnithopterVehicle {
     if (this.mode === 'flying') {
       this.flightTime += dt;
       this.updateFlight(dt, controls);
-      // Use this frame's airspeed for both the three-pass animation and its
-      // audio loop, preserving the established motion-dependent rates.
+      // Motion changes the wing animation only; the flight audio always stays
+      // at its original 1× rate so its pitch and duration remain unchanged.
       const rate = this.flightAnimationRate();
-      this.audio?.setPlaybackRate?.(rate);
       this.mixer.update(dt * rate);
       this.syncTransform();
       this.updateCollider();
@@ -1589,15 +1587,9 @@ export class OrnithopterVehicle {
       this.updateCollider();
       this.resolveFlightCollisions(previousBounds, previousPosition);
       if (progress < 1 - STAGE_EPSILON) return null;
-      // The landing clip may outlast the ten-second touchdown animation. Hold
-      // the final pose and keep the aircraft/pilot locked until it has ended.
-      if (this.audio?.isPlaying('landing')) {
-        this.elapsed = this.actions.touchdown.getClip().duration;
-        this.restOnSurface();
-        this.syncTransform();
-        this.updateCollider();
-        return null;
-      }
+      // Power-down follows touchdown immediately. The landing clip may still
+      // be playing; the final ready event below waits for both it and this
+      // animation before releasing the player from the cockpit.
       this.mode = 'powerdown';
       this.elapsed = 0;
       this.restOnSurface();
@@ -1611,6 +1603,15 @@ export class OrnithopterVehicle {
     const progress = clamp01(this.elapsed / this.actions.powerdown.getClip().duration);
     this.restOnSurface();
     if (progress < 1 - STAGE_EPSILON) return null;
+    // Landing audio can outlast power-down. Hold the final pose and keep the
+    // cockpit active until both the animation and the clip have completed.
+    if (this.audio?.isPlaying('landing')) {
+      this.elapsed = this.actions.powerdown.getClip().duration;
+      this.restOnSurface();
+      this.syncTransform();
+      this.updateCollider();
+      return null;
+    }
     this.audio?.stop();
     this.mode = 'parked';
     this.playAction('start', THREE.LoopOnce);

@@ -322,4 +322,14 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[blocked]** The account rules prohibit committing binary files, so the WAV binaries remain untracked locally and are not included in the code commit. They are present at the correct paths for local browser testing.
 - **[not tested]** Actual WAV playback and browser review; no browser is installed.
 
+### Ornithopter audio refinements — 2026-12-31
+
+- Prevented the startup source from being explicitly stopped at the takeoff/flight handoff; it now ends naturally before the fixed-rate flight loop begins, while active clips still stop before a new clip starts.
+- Removed velocity and hover-dependent playback-rate changes from flight audio. The three-pass wing animation retains the 1×, 1.25×, and 1.5× motion-dependent rates, but the flight sound remains at 1×.
+- Power-down now follows touchdown immediately. The player remains in the cockpit until both the power-down animation and landing audio finish; the main loop exits only on the vehicle's final `ready` event.
+- Added regressions for natural startup handoff, fixed flight-audio rate across motion states, and landing audio outlasting power-down.
+- The user committed the three WAV files in `0ec2ede` (`Add ornithopter sound files`).
+- **[tested]** Full `npm test`: 68 passed, 0 failed. Syntax checks for changed JavaScript files and `git diff --check` passed.
+- **[not tested]** Actual browser audio playback and cockpit-exit review; no browser is installed.
+
 - Any future external asset requires a separate license and safety review.

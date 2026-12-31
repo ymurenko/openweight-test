@@ -285,10 +285,14 @@ function updateHud() {
       abilityKey.textContent = 'AUTO';
       jumpLabel.textContent = ornithopter.mode === 'starting'
         ? 'STARTING ORNITHOPTER'
-        : ornithopter.mode === 'liftoff' ? 'LIFTING OFF' : 'TOUCHDOWN';
+        : ornithopter.mode === 'liftoff'
+          ? 'LIFTING OFF'
+          : ornithopter.mode === 'powerdown' ? 'POWERING DOWN' : 'TOUCHDOWN';
       abilityDescription.textContent = ornithopter.mode === 'touchdown'
-        ? 'Landing gear extending · controls release after touchdown'
-        : 'Controls unlock after the liftoff animation';
+        ? 'Landing gear extending · power-down follows'
+        : ornithopter.mode === 'powerdown'
+          ? 'Stay seated until power-down and landing audio finish'
+          : 'Controls unlock after the liftoff animation';
     }
   } else if (nearOrnithopter && ornithopter.mode === 'parked') {
     abilityKey.textContent = 'E';
@@ -433,7 +437,7 @@ function exitOrnithopter() {
   yaw = ornithopter.yaw - Math.PI / 2;
   pitch = 0;
   keys.clear();
-  showMessage('ORNITHOPTER LANDED — POWERING DOWN', 3);
+  showMessage('ORNITHOPTER READY — PRESS E TO PILOT', 3);
 }
 
 function tryJump() {
@@ -546,7 +550,6 @@ function updateOrnithopterCamera(dt) {
 }
 
 function updatePlayer(dt) {
-  // Power-down continues after the player has left the aircraft.
   const event = ornithopter.update(
     dt, inOrnithopter ? flightControlsFromKeys(keys) : {},
   );
@@ -555,7 +558,10 @@ function updatePlayer(dt) {
     player.position.copy(ornithopter.position);
     if (event === 'liftoff') showMessage('LIFTOFF — LANDING GEAR RETRACTING', 2);
     if (event === 'took-off') showMessage('AIRBORNE — W/S THRUST · A/D TURN · SPACE/SHIFT ALTITUDE', 3);
-    if (event === 'landed' || exitPending) {
+    // `landed` marks the start of power-down, not the end of the sequence.
+    // Remain in the cockpit until the vehicle emits `ready` after both the
+    // power-down animation and landing audio have completed.
+    if (event === 'ready' || exitPending) {
       exitOrnithopter();
       updateHud();
       return;

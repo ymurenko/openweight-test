@@ -55,10 +55,16 @@ export class OrnithopterAudio {
 
   stop() {
     const clip = this.current;
-    this.current = null;
     if (!clip) return;
+    const elapsed = this.elapsed;
+    const finished = !clip.loop && elapsed >= clip.buffer.duration - 1e-9;
+    this.current = null;
     clip.source.onended = null;
-    try { clip.source.stop(); } catch { /* The source may already have ended. */ }
+    // A natural clip ending is not a cut-off. In particular, do not call
+    // stop() on the startup source when handing off to the flight loop.
+    if (!finished) {
+      try { clip.source.stop(); } catch { /* The source may already have ended. */ }
+    }
     try { clip.source.disconnect(); } catch { /* It may never have connected. */ }
   }
 

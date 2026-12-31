@@ -193,7 +193,40 @@ test('ornithopter audio player gives each clip exclusive ownership', () => {
   assert.equal(audio.current, null);
 });
 
-test('ornithopter holds flight until a long startup clip finishes', () => {
+test('flight audio keeps its original rate while the animation follows motion', () => {
+  const asset = createAsset();
+  const { audio, context } = createTestAudio({ start: 1, flight: 6, landing: 20 });
+  const vehicle = createVehicle(asset, { audio });
+  try {
+    vehicle.enter();
+    advanceAudioFrames(vehicle, context, START_DURATION);
+    advanceAudioFrames(vehicle, context, LIFTOFF_DURATION);
+    assert.equal(vehicle.mode, 'flying');
+    const flightSource = context.sources[1];
+    assert.equal(flightSource.playbackRate.value, 1);
+
+    vehicle.velocity.set(36, 0, 0);
+    vehicle.update(1 / 60, {});
+    assert.equal(vehicle.flightAnimationRate(), 1.25);
+    assert.equal(flightSource.playbackRate.value, 1, 'horizontal motion does not pitch the audio');
+
+    vehicle.velocity.set(0, -10, 0);
+    vehicle.update(1 / 60, { down: true });
+    assert.equal(vehicle.flightAnimationRate(), 1.5);
+    assert.equal(flightSource.playbackRate.value, 1, 'diving does not stretch the audio');
+
+    vehicle.velocity.set(0, 10, 0);
+    vehicle.update(1 / 60, { up: true });
+    assert.equal(vehicle.flightAnimationRate(), 1);
+    assert.equal(flightSource.playbackRate.value, 1, 'hover and climb keep the original audio');
+  } finally {
+    audio.stop();
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('ornithopter starts flight after the startup clip ends naturally', () => {
   const asset = createAsset();
   const { audio, context } = createTestAudio({ start: 30, flight: 6, landing: 12 });
   const vehicle = createVehicle(asset, { audio });
@@ -209,7 +242,7 @@ test('ornithopter holds flight until a long startup clip finishes', () => {
     vehicle.update(1 / 60);
     assert.equal(vehicle.mode, 'flying');
     assert.equal(audio.current.name, 'flight');
-    assert.equal(context.sources[0].stopped, true, 'startup is stopped before flight starts');
+    assert.equal(context.sources[0].stopped, false, 'startup is not cut off at the flight boundary');
   } finally {
     audio.stop();
     disposeObject(asset.model);
@@ -217,9 +250,9 @@ test('ornithopter holds flight until a long startup clip finishes', () => {
   }
 });
 
-test('ornithopter landing waits for the flight loop and longer landing audio', () => {
+test('ornithopter landing waits for the flight loop, power-down, and landing audio', () => {
   const asset = createAsset();
-  const { audio, context } = createTestAudio({ start: 1, flight: 6, landing: 12 });
+  const { audio, context } = createTestAudio({ start: 1, flight: 6, landing: 20 });
   const vehicle = createVehicle(asset, { audio });
   try {
     vehicle.enter();
@@ -249,17 +282,26 @@ test('ornithopter landing waits for the flight loop and longer landing audio', (
     advanceAudioFrames(vehicle, context, 3);
     assert.equal(vehicle.landingPending, false, 'touchdown starts at the loop boundary');
     assert.equal(audio.current.name, 'landing');
-    assert.equal(context.sources[1].stopped, true, 'flight audio is stopped first');
+    assert.equal(context.sources[1].stopped, false, 'the flight loop ends naturally before landing audio');
 
-    const touchdownEvent = advanceAudioFrames(vehicle, context, 10);
-    assert.equal(touchdownEvent, null);
-    assert.equal(vehicle.mode, 'touchdown',
-      'the longer landing clip keeps the aircraft inoperable after touchdown animation');
-    assert.equal(audio.current.name, 'landing');
-    const landedEvent = advanceAudioFrames(vehicle, context, 2);
+    const landedEvent = advanceAudioFrames(vehicle, context, 10);
     assert.equal(landedEvent, 'landed');
-    assert.equal(vehicle.mode, 'powerdown');
-    assert.equal(audio.current, null, 'landing audio has ended before power-down');
+    assert.equal(vehicle.mode, 'powerdown', 'power-down starts after touchdown');
+    assert.equal(audio.current.name, 'landing', 'landing audio may continue during power-down');
+
+    advanceAudioFrames(vehicle, context, asset.animations.powerdown.duration);
+    assert.equal(vehicle.mode, 'powerdown',
+      'the cockpit remains locked while landing audio outlasts power-down');
+    assert.equal(audio.current.name, 'landing');
+
+    let readyEvent = null;
+    for (let frame = 0; frame < 600 && !readyEvent; frame += 1) {
+      context.currentTime += 1 / 60;
+      readyEvent = vehicle.update(1 / 60, {});
+    }
+    assert.equal(readyEvent, 'ready', 'ready is emitted only after both sequences finish');
+    assert.equal(vehicle.mode, 'parked');
+    assert.equal(audio.current, null);
   } finally {
     audio.stop();
     disposeObject(asset.model);
