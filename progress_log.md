@@ -233,5 +233,11 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** On isolated port 3003, the game, flight and worm modules, `stats.js`, `ConvexGeometry`, glTF, binary, PNG, and license routes all returned HTTP 200 with the expected content types.
 - **[not tested]** Browser/WebGL review of particle occlusion, the revised animation transition, attack resumption, flight feel, and the new stats panels remains pending because no browser is installed. Actual GPU utilization and total system RAM cannot be measured by these web APIs.
 
+### Ornithopter timing and descent adjustment — 2026-12-30
+
+- Moved the start/liftoff boundary to 11 seconds: start is now 0–11s and liftoff is 11–16s. Flying remains 16–18s and all later boundaries are unchanged.
+- Increased nose-down descent airspeed response and target airspeed while preserving the existing climb behavior.
+- **[tested]** Full `npm test`: 52 passed, 0 failed. Syntax checks and `git diff --check` passed. On isolated port 3004, the game, flight module, glTF, and binary routes returned HTTP 200. Browser/WebGL flight-feel review remains **not tested** because no browser is installed.
+
 - M1 and M2 originally required no external textures, HDRIs, or models. The sandworm, harvester, and ornithopter glTFs are separately reviewed external assets with their licenses and attribution included.
 - Any future external asset requires a separate license and safety review.

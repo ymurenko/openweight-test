@@ -10,8 +10,8 @@ export { ORNITHOPTER_SITE } from './sites.js';
 export const ORNITHOPTER_MODEL_URL = '/assets/ornithopter/scene.gltf';
 export const ORNITHOPTER_LENGTH = 30;
 export const ORNITHOPTER_ENTER_RADIUS = 12;
-export const START_DURATION = 7;
-export const LIFTOFF_DURATION = 9;
+export const START_DURATION = 11;
+export const LIFTOFF_DURATION = 5;
 export const FLYING_DURATION = 2;
 export const TOUCHDOWN_DURATION = 10;
 export const POWERDOWN_START = START_DURATION + LIFTOFF_DURATION
@@ -381,17 +381,20 @@ export class OrnithopterVehicle {
     this.yaw += turn * TURN_SPEED * dt;
 
     const forward = this.forwardVector();
-    // Nose-up climb trades airspeed for altitude; a nose-down descent trades
-    // some of that altitude for airspeed. The smoothed attitude prevents abrupt
-    // speed changes when altitude input begins or ends.
-    const airspeedFactor = THREE.MathUtils.clamp(1 - this.pitch * 0.9, 0.75, 1.3);
+    // Nose-up climb trades airspeed for altitude. A nose-down descent trades
+    // more strongly for airspeed so descending accelerates decisively; the
+    // smoothed attitude prevents abrupt speed changes when input begins or ends.
+    const airspeedFactor = this.pitch < 0
+      ? THREE.MathUtils.clamp(1 - this.pitch * 1.8, 1, 1.6)
+      : THREE.MathUtils.clamp(1 - this.pitch * 0.9, 0.75, 1);
     const targetVelocity = forward.multiplyScalar(
       forwardInput * FLIGHT_SPEED * airspeedFactor,
     );
     targetVelocity.y = verticalInput >= 0
       ? verticalInput * CLIMB_SPEED
       : verticalInput * DESCENT_SPEED;
-    const response = 1 - Math.exp(-dt * 3);
+    const responseRate = verticalInput < 0 ? 4.5 : 3;
+    const response = 1 - Math.exp(-dt * responseRate);
     this.velocity.lerp(targetVelocity, response);
     this.position.addScaledVector(this.velocity, dt);
 

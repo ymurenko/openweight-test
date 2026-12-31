@@ -30,7 +30,7 @@ function createSourceModel() {
   rotor.name = 'Rotor';
   source.add(rotor);
   const duration = 33.79166793823242;
-  const times = [0, 7, 16, 18, 28, duration];
+  const times = [0, 11, 16, 18, 28, duration];
   const values = [];
   for (const angle of [0, 0, Math.PI / 2, Math.PI, Math.PI * 1.5, Math.PI * 2]) {
     const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
@@ -87,8 +87,8 @@ test('ornithopter normalization creates five stages and a fuselage-only hull', (
     assert.deepEqual(Object.keys(asset.animations), [
       'start', 'liftoff', 'flying', 'touchdown', 'powerdown',
     ]);
-    assert.ok(Math.abs(asset.animations.start.duration - 7) < 0.001);
-    assert.ok(Math.abs(asset.animations.liftoff.duration - 9) < 0.001);
+    assert.ok(Math.abs(asset.animations.start.duration - 11) < 0.001);
+    assert.ok(Math.abs(asset.animations.liftoff.duration - 5) < 0.001);
     assert.ok(Math.abs(asset.animations.flying.duration - 2) < 0.001);
     assert.ok(Math.abs(asset.animations.touchdown.duration - 10) < 0.001);
     assert.ok(asset.animations.powerdown.duration > 5.7);
@@ -205,22 +205,25 @@ test('ornithopter waits for start and liftoff, then flies and lands only on requ
 test('ornithopter trades climb airspeed for a faster nose-down descent', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
-  const settleAirspeed = (controls) => {
+  const settleAirspeed = (controls, frames = 180) => {
     vehicle.mode = 'flying';
     vehicle.position.set(0, 50, 0);
     vehicle.velocity.set(0, 0, 0);
     vehicle.pitch = 0;
-    for (let frame = 0; frame < 180; frame += 1) vehicle.updateFlight(1 / 60, controls);
+    for (let frame = 0; frame < frames; frame += 1) vehicle.updateFlight(1 / 60, controls);
     return Math.hypot(vehicle.velocity.x, vehicle.velocity.z);
   };
   try {
+    const levelResponse = settleAirspeed({ forward: true }, 15);
+    const descentResponse = settleAirspeed({ forward: true, down: true }, 15);
+    assert.ok(descentResponse > levelResponse * 1.1, 'descent begins accelerating sooner');
     const levelSpeed = settleAirspeed({ forward: true });
     const climbSpeed = settleAirspeed({ forward: true, up: true });
     assert.ok(vehicle.pitch > 0, 'climb attitude is nose-up');
     assert.ok(climbSpeed < levelSpeed * 0.9, 'climbing reduces forward airspeed');
     const descentSpeed = settleAirspeed({ forward: true, down: true });
     assert.ok(vehicle.pitch < 0, 'descent attitude is nose-down');
-    assert.ok(descentSpeed > levelSpeed * 1.1, 'nose-down descent increases forward airspeed');
+    assert.ok(descentSpeed > levelSpeed * 1.25, 'nose-down descent strongly increases forward airspeed');
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
@@ -293,8 +296,8 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
     asset = normalizeOrnithopterModel(gltf.scene, gltf.animations);
     assert.equal(asset.sourceDuration, 33.79166793823242);
     assert.equal(asset.animations.flying.tracks.length, 59);
-    assert.equal(asset.animations.start.duration, 7);
-    assert.equal(asset.animations.liftoff.duration, 9);
+    assert.equal(asset.animations.start.duration, 11);
+    assert.equal(asset.animations.liftoff.duration, 5);
     assert.equal(asset.animations.flying.duration, 2);
     assert.equal(asset.animations.touchdown.duration, 10);
     assert.ok(asset.fuselageHull.triangles.length / 3 < 1000);
