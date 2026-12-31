@@ -35,7 +35,7 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M3 — Dune-inspired environmental storytelling
 
-**Status: Sub-task 2 completed — browser review approved; sub-task 3 revision implemented — awaiting browser review**
+**Status: Completed — browser review approved and verified by the user**
 
 1. [x] Increase each playable dimension by 3x (520→1560 units; play bounds ±220→±660), with the distant terrain starting at ±780.
 2. [x] Add a crashed spice harvester as a landmark. Use the gltf inside assets/dune__spice_harvester.zip — completed after browser approval
@@ -43,7 +43,7 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M4 — Ground-level sand movement and impact detailing
 
-**Status: Blocked — waiting for M3**
+**Status: Not started — unblocked by M3 completion and user verification**
 
 - Add near-surface saltating sand sheets, ripple migration, dust veils, and tracks.
 - Keep particle and debris pools bounded.
@@ -306,5 +306,9 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - Added a regression checking immediate slowing, the 53.5-unit/s midpoint at 2.5 seconds, and the 35-unit/s endpoint at five seconds.
 - **[tested]** Full `npm test`: 64 passed, 0 failed. Syntax checks for the changed JavaScript files and `git diff --check` passed.
 - **[not tested]** Browser/WebGL review of the timed recovery remains pending because no browser is installed.
+
+### M3 completion verification — 2026-12-31
+
+- User browser review: “Tested, looks good.” M3 is complete and verified; M4 is ready for the next instruction.
 
 - Any future external asset requires a separate license and safety review.
