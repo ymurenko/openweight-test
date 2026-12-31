@@ -546,7 +546,7 @@ test('ornithopter rejects sloped landings and rests on collision support', () =>
   }
 });
 
-test('gentle slopes align the landing pose and animation speed is capped', () => {
+test('gentle slopes align the landing pose and flight animation rates match motion', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
   try {
@@ -574,11 +574,17 @@ test('gentle slopes align the landing pose and animation speed is capped', () =>
       'combined pitch and roll never exceed ten degrees');
 
     vehicle.velocity.set(0, 0, 0);
-    assert.equal(vehicle.flightAnimationRate(), 0.5);
+    assert.equal(vehicle.flightAnimationRate(), 1, 'hovering uses normal speed');
+    vehicle.velocity.set(0, 4, 0);
+    assert.equal(vehicle.flightAnimationRate(), 1, 'gaining altitude uses normal speed');
+    vehicle.velocity.set(FLIGHT_SPEED, 4, 0);
+    assert.equal(vehicle.flightAnimationRate(), 1, 'climbing takes priority over horizontal motion');
     vehicle.velocity.set(FLIGHT_SPEED, 0, 0);
-    assert.equal(vehicle.flightAnimationRate(), 1);
+    assert.equal(vehicle.flightAnimationRate(), 1.25, 'horizontal movement is 25% faster');
     vehicle.velocity.set(FLIGHT_SPEED * 2, 0, 0);
-    assert.equal(vehicle.flightAnimationRate(), 1.5);
+    assert.equal(vehicle.flightAnimationRate(), 1.25, 'movement rate does not grow with speed');
+    vehicle.velocity.set(FLIGHT_SPEED, -4, 0);
+    assert.equal(vehicle.flightAnimationRate(), 1.5, 'a dive is 50% faster');
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);

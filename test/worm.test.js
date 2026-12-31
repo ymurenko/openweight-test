@@ -9,6 +9,7 @@ import {
   normalizeSandwormModel,
   POP_UP_HEIGHT,
   SANDWORM_WIDTH,
+  SANDWORM_ANIMATION_RATE,
   SandwormVisual,
   WARNING_DURATION,
 } from '../src/worm.js';
@@ -37,19 +38,19 @@ function disposeObject(root) {
   materials.forEach((material) => material.dispose());
 }
 
-test('glTF sandworm and its strike area are twice the pre-dust size', () => {
+test('glTF sandworm and its strike area are 1.5 times the previous popup', () => {
   const template = createTemplate();
   try {
     template.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(template);
     const size = bounds.getSize(new THREE.Vector3());
-    assert.equal(ATTACK_RADIUS, 16.4);
-    assert.equal(SANDWORM_WIDTH, 32.8);
-    assert.equal(FULL_POP_UP_HEIGHT, 64);
-    assert.ok(Math.abs(bounds.max.y - 56) < 1e-5);
+    assert.ok(Math.abs(ATTACK_RADIUS - 24.6) < 1e-10);
+    assert.ok(Math.abs(SANDWORM_WIDTH - 49.2) < 1e-10);
+    assert.equal(FULL_POP_UP_HEIGHT, 96);
+    assert.ok(Math.abs(bounds.max.y - 84) < 1e-5);
     assert.ok(Math.abs(size.x - SANDWORM_WIDTH) < 1e-5);
     assert.ok(Math.abs(size.z - SANDWORM_WIDTH) < 1e-5);
-    assert.ok(size.y > 56, 'the long body should extend below the visible pop-up');
+    assert.ok(size.y > 84, 'the long body should extend below the visible pop-up');
     assert.ok(Math.abs((bounds.min.x + bounds.max.x) / 2) < 1e-5);
     assert.ok(Math.abs((bounds.min.z + bounds.max.z) / 2) < 1e-5);
   } finally {
@@ -67,6 +68,9 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
     assert.equal(worm.disk.geometry.parameters.radius, ATTACK_RADIUS);
     assert.ok(worm.model.getObjectByProperty('isMesh', true));
     assert.ok(Math.abs(POP_UP_HEIGHT / FULL_POP_UP_HEIGHT - 0.31) < 1e-6);
+    assert.equal(SANDWORM_ANIMATION_RATE, 0.5);
+    assert.equal(WARNING_DURATION, 6.4);
+    assert.equal(ATTACK_DURATION, 13);
 
     worm.update(0);
     assert.equal(worm.warning.visible, true);

@@ -844,10 +844,13 @@ export class OrnithopterVehicle {
   }
 
   flightAnimationRate() {
-    const airspeed = Math.hypot(this.velocity.x, this.velocity.z);
-    // Keep a slow idle flap at very low airspeed, reach 1× at base speed, and
-    // never exceed 1.5× (50% faster).
-    return THREE.MathUtils.clamp(airspeed / FLIGHT_SPEED, 0.5, 1.5);
+    // Vertical motion takes priority: climbing keeps normal playback, while a
+    // dive uses the fastest flap. Level horizontal movement is 25% faster;
+    // hovering (including a stationary climb) uses normal playback.
+    if (this.velocity.y < -0.01) return 1.5;
+    if (this.velocity.y > 0.01) return 1;
+    const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    return horizontalSpeed > 0.01 ? 1.25 : 1;
   }
 
   canRequestLanding() {

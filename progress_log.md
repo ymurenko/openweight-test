@@ -268,4 +268,13 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** The real sandworm glTF loaded, normalized, cloned, and produced a visible finite popup transform in Node.
 - **[not tested]** Browser/WebGL visual review of the restored popup and its 2× scale remains pending because no browser is installed.
 
+### Larger slower sandworm and motion-based ornithopter flapping — 2026-12-31
+
+- Increased the sandworm popup to 1.5× its previous restored size (3× the pre-dust version): 24.6-unit attack radius, 49.2-unit worm diameter, and 96-unit popup volume. Dust spread and related visual dimensions scale with it.
+- Slowed the sandworm's complete visual timeline to 0.5× playback. The real-time warning is now 6.4 seconds and the attack duration is 13 seconds; the independent 18–26 second spawn cooldown and stationary-player hit behavior are retained.
+- Replaced airspeed-proportional ornithopter flapping with explicit motion rates: 1× for hovering or gaining altitude, 1.25× for level horizontal movement, and 1.5× for a dive. Vertical motion takes priority over horizontal momentum.
+- **[tested]** Full `npm test`: 62 passed, 0 failed. Syntax checks for the changed JavaScript files and `git diff --check` passed.
+- **[tested]** The real sandworm glTF produced a visible finite popup with approximately 47.8032-unit width and 49.2-unit depth.
+- **[not tested]** Browser/WebGL visual review of the larger, slower worm and the revised flight animation remains pending because no browser is installed.
+
 - Any future external asset requires a separate license and safety review.

@@ -3,11 +3,16 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { heightAt, seededRandom } from './terrain.js';
 
-export const WARNING_DURATION = 3.2;
-export const ATTACK_DURATION = 6.5;
-// The pre-dust popup used an 8.2-unit radius. Keep that version's animation
-// and timing, but make its strike area and visible model twice as large.
-const POPUP_SCALE = 2;
+export const SANDWORM_ANIMATION_RATE = 0.5;
+const BASE_WARNING_DURATION = 3.2;
+const BASE_ATTACK_DURATION = 6.5;
+// These are real-time durations. The visual timeline advances at half speed,
+// while the attack scheduler retains its independent 18–26 second cooldown.
+export const WARNING_DURATION = BASE_WARNING_DURATION / SANDWORM_ANIMATION_RATE;
+export const ATTACK_DURATION = BASE_ATTACK_DURATION / SANDWORM_ANIMATION_RATE;
+// The pre-dust popup used an 8.2-unit radius. This is 1.5 times the previous
+// restored popup: three times the pre-dust strike area and visible model.
+const POPUP_SCALE = 3;
 export const ATTACK_RADIUS = 8.2 * POPUP_SCALE;
 export const ATTACK_INTERVAL_MIN = 18;
 export const ATTACK_INTERVAL_MAX = 26;
@@ -189,11 +194,14 @@ export class SandwormVisual {
   }
 
   update(age) {
-    const warningProgress = Math.min(age / WARNING_DURATION, 1);
-    const isWarning = age < WARNING_DURATION;
+    // `age` is real time from the game loop; all visual timing uses the slower
+    // animation clock so the warning, eruption, dust, and cleanup stay aligned.
+    const animationAge = age * SANDWORM_ANIMATION_RATE;
+    const warningProgress = Math.min(animationAge / BASE_WARNING_DURATION, 1);
+    const isWarning = animationAge < BASE_WARNING_DURATION;
     this.warning.visible = isWarning;
-    this.ring.scale.setScalar(1 + Math.sin(age * 9) * 0.035);
-    this.innerRing.scale.setScalar(1 + Math.sin(age * 12) * 0.18);
+    this.ring.scale.setScalar(1 + Math.sin(animationAge * 9) * 0.035);
+    this.innerRing.scale.setScalar(1 + Math.sin(animationAge * 12) * 0.18);
     this.ring.material.opacity = 0.55 + warningProgress * 0.4;
     this.innerRing.material.opacity = 0.35 + warningProgress * 0.55;
     this.disk.material.opacity = 0.06 + warningProgress * 0.12;
@@ -204,7 +212,7 @@ export class SandwormVisual {
       return;
     }
 
-    const strikeAge = age - WARNING_DURATION;
+    const strikeAge = animationAge - BASE_WARNING_DURATION;
     this.updateDust(strikeAge);
 
     let rise;
