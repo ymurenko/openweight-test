@@ -340,4 +340,12 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Full `npm test`: 68 passed, 0 failed. Syntax checks and `git diff --check` passed.
 - **[not tested]** Browser listening review; no browser is installed.
 
+### Soundscape effects — 2026-12-31
+
+- Added independent Web Audio channels for the supplied wind, walk, run, and sandworm-eruption clips. Wind loops during active play, fades out during takeoff, stays silent in flight, fades in with touchdown, and returns to unity gain at touchdown.
+- Walk and run loops play only for actual grounded movement at 0.75 gain and replace one another rather than overlapping. Sandworm eruption starts with the warning circle and uses inverse-distance gain from the player.
+- Preserved the worm's existing visual timeline. Its popup disappears at 11.2 seconds; the 12-second eruption source is time-stretched to 14.2 seconds, and the attack sequence is extended to 14.2 seconds so audio ends three seconds after disappearance.
+- Added fake-Web-Audio and worm-timeline regressions. **[tested]** Full `npm test`: 72 passed, 0 failed; syntax checks and `git diff --check` passed.
+- **[not tested]** Browser listening review and audible fade/distance tuning; no browser is installed.
+
 - Any future external asset requires a separate license and safety review.

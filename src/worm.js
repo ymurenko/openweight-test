@@ -9,7 +9,20 @@ const BASE_ATTACK_DURATION = 6.5;
 // These are real-time durations. The visual timeline advances at half speed,
 // while the attack scheduler retains its independent 18–26 second cooldown.
 export const WARNING_DURATION = BASE_WARNING_DURATION / SANDWORM_ANIMATION_RATE;
-export const ATTACK_DURATION = BASE_ATTACK_DURATION / SANDWORM_ANIMATION_RATE;
+// The supplied eruption is a 12-second source clip. The worm's visible popup
+// ends at strikeAge 2.4 in animation time (11.2 real seconds from warning).
+// Stretch the attack/audio timeline so the clip ends three seconds after that
+// disappearance, while retaining the established popup animation.
+export const SANDWORM_ERUPTION_DURATION = 12;
+export const SANDWORM_ERUPTION_TAIL_DURATION = 3;
+export const SANDWORM_DISAPPEARANCE_DURATION = WARNING_DURATION + 2.4 / SANDWORM_ANIMATION_RATE;
+export const ERUPTION_PLAYBACK_DURATION = SANDWORM_DISAPPEARANCE_DURATION
+  + SANDWORM_ERUPTION_TAIL_DURATION;
+export const ERUPTION_PLAYBACK_RATE = SANDWORM_ERUPTION_DURATION / ERUPTION_PLAYBACK_DURATION;
+export const ATTACK_DURATION = Math.max(
+  BASE_ATTACK_DURATION / SANDWORM_ANIMATION_RATE,
+  ERUPTION_PLAYBACK_DURATION,
+);
 // The pre-dust popup used an 8.2-unit radius. This is 1.5 times the previous
 // restored popup: three times the pre-dust strike area and visible model.
 const POPUP_SCALE = 3;
@@ -220,7 +233,9 @@ export class SandwormVisual {
     else if (strikeAge < 0.8) rise = easeOut((strikeAge - 0.2) / 0.6);
     else if (strikeAge < 1.5) rise = 1;
     else rise = Math.max(0, 1 - (strikeAge - 1.5) / 0.9);
-    this.group.visible = strikeAge >= 0.2 && strikeAge < 2.4;
+    // Use the real-time boundary directly so floating-point animation time
+    // cannot leave the popup visible for one extra frame at disappearance.
+    this.group.visible = strikeAge >= 0.2 && age < SANDWORM_DISAPPEARANCE_DURATION;
     this.group.position.y = this.target.y - FULL_POP_UP_HEIGHT + rise * POP_UP_HEIGHT;
     this.group.rotation.y = Math.sin(strikeAge * 1.4) * 0.08;
     this.group.rotation.z = Math.sin(strikeAge * 5) * 0.025 * rise;

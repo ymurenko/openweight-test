@@ -14,6 +14,7 @@ import {
   OrnithopterVehicle,
 } from './ornithopter.js';
 import { loadOrnithopterAudio } from './ornithopter-audio.js';
+import { loadSoundscape } from './soundscape.js';
 import { DebrisField } from './physics.js';
 import {
   attackHasLineOfSight,
@@ -41,6 +42,7 @@ import {
   loadSandwormModel,
   SandwormVisual,
   WARNING_DURATION,
+  ERUPTION_PLAYBACK_RATE,
 } from './worm.js';
 
 const canvas = document.querySelector('#world');
@@ -67,13 +69,18 @@ let sandwormModel;
 let harvesterModel;
 let ornithopterAsset;
 let ornithopterAudio;
+let soundscape;
 try {
-  [sandwormModel, harvesterModel, ornithopterAsset, ornithopterAudio] = await Promise.all([
+  [sandwormModel, harvesterModel, ornithopterAsset, ornithopterAudio, soundscape] = await Promise.all([
     loadSandwormModel(),
     loadHarvesterModel(),
     loadOrnithopterModel(),
     loadOrnithopterAudio().catch((error) => {
       console.warn('Ornithopter audio could not be initialized; continuing without it.', error);
+      return null;
+    }),
+    loadSoundscape().catch((error) => {
+      console.warn('Soundscape could not be initialized; continuing without it.', error);
       return null;
     }),
   ]);
@@ -317,10 +324,12 @@ function showMessage(text, duration = 2) {
 function clearAttacks() {
   for (const attack of attacks) attack.visual.dispose();
   attacks.length = 0;
+  soundscape?.stop('eruption');
 }
 
 function resetGame() {
   clearAttacks();
+  soundscape?.reset();
   debris.clear();
   inOrnithopter = false;
   exitPending = false;
@@ -351,11 +360,13 @@ function resetGame() {
   updateHud();
 }
 
-function syncOrnithopterAudio() {
-  const operation = paused || !started
-    ? ornithopterAudio?.suspend?.()
-    : ornithopterAudio?.unlock?.();
-  operation?.catch?.(() => {});
+function syncAudio() {
+  const active = started && !paused;
+  if (active) soundscape?.startWind();
+  const operation = active
+    ? Promise.all([ornithopterAudio?.unlock?.(), soundscape?.unlock?.()])
+    : Promise.all([ornithopterAudio?.suspend?.(), soundscape?.suspend?.()]);
+  operation.catch(() => {});
 }
 
 function startGame() {
@@ -363,7 +374,7 @@ function startGame() {
   gameOver = false;
   started = true;
   paused = false;
-  syncOrnithopterAudio();
+  syncAudio();
   startScreen.classList.add('hidden');
   pauseScreen.classList.add('hidden');
   hud.classList.remove('hidden');
@@ -377,7 +388,8 @@ function endGame() {
   exitPending = false;
   gameOver = true;
   paused = false;
-  syncOrnithopterAudio();
+  soundscape?.reset();
+  syncAudio();
   keys.clear();
   hud.classList.add('hidden');
   pauseScreen.classList.add('hidden');
@@ -449,6 +461,10 @@ function spawnAttack() {
   const target = player.position.clone();
   const visual = new SandwormVisual(scene, target, sandwormModel);
   attacks.push({ target, visual, age: 0, struck: false });
+  soundscape?.playEruption({
+    distance: horizontalDistance(player.position, target),
+    playbackRate: ERUPTION_PLAYBACK_RATE,
+  });
   threatLabel.textContent = 'SANDWORM SURFACING — MOVE!';
 }
 
@@ -494,6 +510,7 @@ function updateAttacks(dt) {
     const attack = attacks[index];
     attack.age += dt;
     attack.visual.update(attack.age);
+    soundscape?.setEruptionDistance(horizontalDistance(player.position, attack.visual.target));
     if (!attack.struck && attack.age >= WARNING_DURATION) {
       attack.struck = true;
       debris.spawn(attack.visual.target);
@@ -606,6 +623,43 @@ function updatePlayer(dt) {
   updateHud();
 }
 
+function updateSoundscape(dt) {
+  if (!soundscape) return;
+  if (!started || paused) {
+    soundscape.stopFootsteps();
+    return;
+  }
+
+  const mode = ornithopter.mode;
+  let windTarget = 1;
+  let immediateWind = true;
+  if (inOrnithopter) {
+    if (mode === 'touchdown' && !ornithopter.landingPending) {
+      // Fade in throughout the actual touchdown animation. The flight-loop
+      // wait remains silent because the aircraft has not started landing yet.
+      const duration = ornithopter.actions.touchdown.getClip().duration;
+      const progress = clamp(ornithopter.elapsed / duration, 0, 1);
+      windTarget = progress * progress * (3 - 2 * progress);
+    } else if (mode === 'powerdown' || mode === 'parked') {
+      // Touchdown is complete: ambience is back at normal volume even though
+      // the cockpit remains locked for power-down and landing audio.
+      windTarget = 1;
+    } else {
+      // Starting and liftoff fade out over two seconds; flying and the pending
+      // flight-loop landing wait keep the target at silence.
+      windTarget = 0;
+      immediateWind = false;
+    }
+  }
+  soundscape.updateWind(dt, windTarget, immediateWind);
+
+  const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  soundscape.updateFootsteps(
+    !inOrnithopter && player.moving && player.grounded,
+    running,
+  );
+}
+
 function updateAmbient(dt) {
   ambientTime += dt;
   const sandAttribute = sandGeometry.attributes.position;
@@ -702,7 +756,7 @@ document.addEventListener('pointerlockchange', () => {
   paused = !pointerLocked;
   pauseScreen.classList.toggle('hidden', pointerLocked);
   if (paused) keys.clear();
-  syncOrnithopterAudio();
+  syncAudio();
 });
 canvas.addEventListener('click', () => {
   if (started && !pointerLocked) canvas.requestPointerLock?.();
@@ -730,6 +784,7 @@ function animate() {
   if (started && !paused) {
     updatePlayer(dt);
     updateAttacks(dt);
+    updateSoundscape(dt);
     debris.update(dt);
   }
   updateAmbient(dt);

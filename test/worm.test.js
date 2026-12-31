@@ -5,11 +5,15 @@ import * as THREE from 'three';
 import {
   ATTACK_DURATION,
   ATTACK_RADIUS,
+  ERUPTION_PLAYBACK_DURATION,
+  ERUPTION_PLAYBACK_RATE,
   FULL_POP_UP_HEIGHT,
   normalizeSandwormModel,
   POP_UP_HEIGHT,
   SANDWORM_WIDTH,
   SANDWORM_ANIMATION_RATE,
+  SANDWORM_DISAPPEARANCE_DURATION,
+  SANDWORM_ERUPTION_DURATION,
   SandwormVisual,
   WARNING_DURATION,
 } from '../src/worm.js';
@@ -70,7 +74,12 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
     assert.ok(Math.abs(POP_UP_HEIGHT / FULL_POP_UP_HEIGHT - 0.31) < 1e-6);
     assert.equal(SANDWORM_ANIMATION_RATE, 0.5);
     assert.equal(WARNING_DURATION, 6.4);
-    assert.equal(ATTACK_DURATION, 13);
+    assert.equal(SANDWORM_DISAPPEARANCE_DURATION, 11.2);
+    assert.equal(SANDWORM_ERUPTION_DURATION, 12);
+    assert.equal(ERUPTION_PLAYBACK_DURATION, 14.2);
+    assert.equal(ERUPTION_PLAYBACK_RATE, 12 / 14.2);
+    assert.equal(ATTACK_DURATION, 14.2);
+    assert.equal(ATTACK_DURATION - SANDWORM_DISAPPEARANCE_DURATION, 3);
 
     worm.update(0);
     assert.equal(worm.warning.visible, true);
@@ -86,6 +95,11 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
     assert.notEqual(worm.group.position.y, firstHeight);
     assert.deepEqual(worm.model.rotation.toArray(), modelRotation.toArray(), 'the glTF mouth/model pose stays static');
     assert.ok(Array.from(worm.dustGeometry.attributes.position.array).every(Number.isFinite));
+
+    worm.update(SANDWORM_DISAPPEARANCE_DURATION - 0.01);
+    assert.equal(worm.group.visible, true);
+    worm.update(SANDWORM_DISAPPEARANCE_DURATION);
+    assert.equal(worm.group.visible, false, 'the popup is gone three seconds before audio ends');
 
     worm.update(ATTACK_DURATION);
     assert.equal(worm.group.visible, false);
