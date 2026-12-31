@@ -222,5 +222,16 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Full `npm test`: 51 passed, 0 failed, including real glTF parsing, five-stage timing, controls lock, prompt-only landing, power-down re-entry lock, and movement tests showing wing areas remain walkable while the fuselage blocks.
 - **[tested]** Syntax checks and `git diff --check` passed. On isolated port 3002, the game, flight module, `ConvexGeometry` addon, glTF, binary, PNG, and license routes all returned HTTP 200 with the expected content types. Browser/WebGL visual review of the revised hull, camera orbit, prompts, and animation transitions remains **not tested** because no browser is installed.
 
+### Ornithopter feedback revision — 2026-12-30
+
+- Revised the animation boundaries to start (0–7s), liftoff (7–16s), flying (16–18s), touchdown (18–28s), and power-down (28–34s). Controls now unlock at 16 seconds; touchdown and power-down boundaries remain unchanged.
+- Entering the ornithopter clears active sandworm visuals, pauses attack scheduling, and blocks player damage. The remaining attack timer resumes after the player exits and touchdown returns control to walking.
+- Added `stats.js` GPU draw-call, average JavaScript frame-time, and JavaScript heap panels, plus GPU renderer identification where the browser exposes it. Web pages do not expose true GPU/CPU utilization or total system RAM, so these browser-side proxies are labeled accordingly in the monitor tooltip and README.
+- Changed the alpha-blended `MAIN.001` fuselage to opaque alpha-cutout rendering with depth writing enabled, and explicitly enabled depth testing for wind, streaks, and sandworm dust. This places the fuselage in the opaque pass so transparent particles are occluded by it.
+- Coupled forward airspeed to smoothed pitch: nose-up climbing reduces airspeed, while nose-down descent increases it, with bounded response to avoid abrupt speed changes.
+- **[tested]** Full `npm test`: 52 passed, 0 failed, including real glTF stage timing, opaque fuselage material state, and comparative climb/descent airspeed regressions. Syntax checks and `git diff --check` passed.
+- **[tested]** On isolated port 3003, the game, flight and worm modules, `stats.js`, `ConvexGeometry`, glTF, binary, PNG, and license routes all returned HTTP 200 with the expected content types.
+- **[not tested]** Browser/WebGL review of particle occlusion, the revised animation transition, attack resumption, flight feel, and the new stats panels remains pending because no browser is installed. Actual GPU utilization and total system RAM cannot be measured by these web APIs.
+
 - M1 and M2 originally required no external textures, HDRIs, or models. The sandworm, harvester, and ornithopter glTFs are separately reviewed external assets with their licenses and attribution included.
 - Any future external asset requires a separate license and safety review.

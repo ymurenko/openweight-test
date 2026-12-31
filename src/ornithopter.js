@@ -11,8 +11,8 @@ export const ORNITHOPTER_MODEL_URL = '/assets/ornithopter/scene.gltf';
 export const ORNITHOPTER_LENGTH = 30;
 export const ORNITHOPTER_ENTER_RADIUS = 12;
 export const START_DURATION = 7;
-export const LIFTOFF_DURATION = 8;
-export const FLYING_DURATION = 3;
+export const LIFTOFF_DURATION = 9;
+export const FLYING_DURATION = 2;
 export const TOUCHDOWN_DURATION = 10;
 export const POWERDOWN_START = START_DURATION + LIFTOFF_DURATION
   + FLYING_DURATION + TOUCHDOWN_DURATION;
@@ -243,6 +243,17 @@ export class OrnithopterVehicle {
       object.castShadow = true;
       object.receiveShadow = true;
       if (object.isSkinnedMesh) object.frustumCulled = false;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        if (material?.name !== 'MAIN.001') continue;
+        // Alpha blending lets wind particles show through the fuselage. Use
+        // opaque alpha cutout instead so the body writes depth before they render.
+        material.transparent = false;
+        material.depthWrite = true;
+        material.depthTest = true;
+        material.alphaTest = 0.5;
+        material.needsUpdate = true;
+      }
     });
     this.group.add(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
@@ -370,7 +381,13 @@ export class OrnithopterVehicle {
     this.yaw += turn * TURN_SPEED * dt;
 
     const forward = this.forwardVector();
-    const targetVelocity = forward.multiplyScalar(forwardInput * FLIGHT_SPEED);
+    // Nose-up climb trades airspeed for altitude; a nose-down descent trades
+    // some of that altitude for airspeed. The smoothed attitude prevents abrupt
+    // speed changes when altitude input begins or ends.
+    const airspeedFactor = THREE.MathUtils.clamp(1 - this.pitch * 0.9, 0.75, 1.3);
+    const targetVelocity = forward.multiplyScalar(
+      forwardInput * FLIGHT_SPEED * airspeedFactor,
+    );
     targetVelocity.y = verticalInput >= 0
       ? verticalInput * CLIMB_SPEED
       : verticalInput * DESCENT_SPEED;

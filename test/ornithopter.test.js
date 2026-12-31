@@ -17,7 +17,7 @@ function createSourceModel() {
   const source = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.BoxGeometry(4, 2, 2),
-    new THREE.MeshStandardMaterial({ name: 'MAIN.001' }),
+    new THREE.MeshStandardMaterial({ name: 'MAIN.001', transparent: true }),
   );
   source.add(body);
   // This large wing makes it possible to prove that it is excluded from the
@@ -30,7 +30,7 @@ function createSourceModel() {
   rotor.name = 'Rotor';
   source.add(rotor);
   const duration = 33.79166793823242;
-  const times = [0, 7, 15, 18, 28, duration];
+  const times = [0, 7, 16, 18, 28, duration];
   const values = [];
   for (const angle of [0, 0, Math.PI / 2, Math.PI, Math.PI * 1.5, Math.PI * 2]) {
     const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
@@ -88,8 +88,8 @@ test('ornithopter normalization creates five stages and a fuselage-only hull', (
       'start', 'liftoff', 'flying', 'touchdown', 'powerdown',
     ]);
     assert.ok(Math.abs(asset.animations.start.duration - 7) < 0.001);
-    assert.ok(Math.abs(asset.animations.liftoff.duration - 8) < 0.001);
-    assert.ok(Math.abs(asset.animations.flying.duration - 3) < 0.001);
+    assert.ok(Math.abs(asset.animations.liftoff.duration - 9) < 0.001);
+    assert.ok(Math.abs(asset.animations.flying.duration - 2) < 0.001);
     assert.ok(Math.abs(asset.animations.touchdown.duration - 10) < 0.001);
     assert.ok(asset.animations.powerdown.duration > 5.7);
     assert.equal(asset.animations.flying.tracks.length, 1);
@@ -100,6 +100,12 @@ test('ornithopter normalization creates five stages and a fuselage-only hull', (
     assert.ok(hullWidth < fullWidth / 2, 'the moving wing must not define collision width');
     assert.ok(vehicle.collider.maxZ - vehicle.collider.minZ < fullWidth / 2);
     assert.ok(vehicle.collider.triangles.length > 0);
+    const fuselageMaterial = vehicle.model.getObjectByProperty('isMesh', true).material;
+    assert.equal(fuselageMaterial.name, 'MAIN.001');
+    assert.equal(fuselageMaterial.transparent, false, 'fuselage must render in the opaque pass');
+    assert.equal(fuselageMaterial.depthWrite, true);
+    assert.equal(fuselageMaterial.depthTest, true);
+    assert.equal(fuselageMaterial.alphaTest, 0.5, 'texture cutouts remain supported');
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
@@ -196,6 +202,31 @@ test('ornithopter waits for start and liftoff, then flies and lands only on requ
   }
 });
 
+test('ornithopter trades climb airspeed for a faster nose-down descent', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  const settleAirspeed = (controls) => {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 50, 0);
+    vehicle.velocity.set(0, 0, 0);
+    vehicle.pitch = 0;
+    for (let frame = 0; frame < 180; frame += 1) vehicle.updateFlight(1 / 60, controls);
+    return Math.hypot(vehicle.velocity.x, vehicle.velocity.z);
+  };
+  try {
+    const levelSpeed = settleAirspeed({ forward: true });
+    const climbSpeed = settleAirspeed({ forward: true, up: true });
+    assert.ok(vehicle.pitch > 0, 'climb attitude is nose-up');
+    assert.ok(climbSpeed < levelSpeed * 0.9, 'climbing reduces forward airspeed');
+    const descentSpeed = settleAirspeed({ forward: true, down: true });
+    assert.ok(vehicle.pitch < 0, 'descent attitude is nose-down');
+    assert.ok(descentSpeed > levelSpeed * 1.1, 'nose-down descent increases forward airspeed');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
 test('ornithopter rejects high-altitude landing and maps keyboard flight controls', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
@@ -263,14 +294,20 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
     assert.equal(asset.sourceDuration, 33.79166793823242);
     assert.equal(asset.animations.flying.tracks.length, 59);
     assert.equal(asset.animations.start.duration, 7);
-    assert.equal(asset.animations.liftoff.duration, 8);
-    assert.equal(asset.animations.flying.duration, 3);
+    assert.equal(asset.animations.liftoff.duration, 9);
+    assert.equal(asset.animations.flying.duration, 2);
     assert.equal(asset.animations.touchdown.duration, 10);
     assert.ok(asset.fuselageHull.triangles.length / 3 < 1000);
     const fullWidth = asset.localBounds.max.z - asset.localBounds.min.z;
     const hullWidth = asset.fuselageHull.bounds.max.z - asset.fuselageHull.bounds.min.z;
     assert.ok(hullWidth < fullWidth / 2);
     vehicle = new OrnithopterVehicle(asset, { heightAt: () => 0 });
+    vehicle.model.traverse((object) => {
+      if (object.material?.name !== 'MAIN.001') return;
+      assert.equal(object.material.transparent, false);
+      assert.equal(object.material.depthWrite, true);
+      assert.equal(object.material.alphaTest, 0.5);
+    });
     assert.equal(vehicle.mode, 'parked');
     assert.equal(vehicle.collider.minY, 0);
     assert.equal(vehicle.enter(), true);

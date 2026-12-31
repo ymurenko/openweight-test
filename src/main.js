@@ -82,8 +82,23 @@ const stats = new Stats();
 stats.dom.id = 'performance-monitor';
 stats.dom.style.top = '64px';
 stats.dom.style.left = '12px';
-stats.dom.title = 'Click to cycle FPS, frame time, and memory';
+const gpuPanel = stats.addPanel(new Stats.Panel('GPU', '#fc6', '#210'));
+const cpuPanel = stats.addPanel(new Stats.Panel('CPU', '#6cf', '#012'));
+const ramPanel = globalThis.performance?.memory
+  ? stats.addPanel(new Stats.Panel('RAM', '#f8a', '#210'))
+  : null;
+const gl = renderer.getContext();
+const gpuInfo = gl.getExtension('WEBGL_debug_renderer_info');
+const gpuName = gpuInfo
+  ? gl.getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL)
+  : 'GPU name unavailable';
+stats.dom.title = `GPU: ${gpuName}. GPU shows draw calls, CPU shows JavaScript frame time, and RAM shows JS heap—not total system usage. Web pages do not expose true utilization or total RAM.`;
 document.body.appendChild(stats.dom);
+renderer.info.autoReset = false;
+let detailedStatsTimer = 0;
+let detailedStatsPrevious = performance.now();
+let cpuFrameTotal = 0;
+let cpuFrameCount = 0;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xd18a5c);
@@ -156,6 +171,7 @@ const sand = new THREE.Points(sandGeometry, new THREE.PointsMaterial({
   size: 0.14,
   transparent: true,
   opacity: 0.48,
+  depthTest: true,
   depthWrite: false,
 }));
 const sandField = new THREE.Group();
@@ -182,6 +198,7 @@ const streaks = new THREE.LineSegments(streakGeometry, new THREE.LineBasicMateri
   color: 0xf4c28e,
   transparent: true,
   opacity: 0.22,
+  depthTest: true,
   depthWrite: false,
 }));
 sandField.add(streaks);
@@ -323,6 +340,11 @@ function enterOrnithopter() {
   if (horizontalDistance(player.position, ornithopter.position) > ORNITHOPTER_ENTER_RADIUS) return;
   if (!ornithopter.enter()) return;
   inOrnithopter = true;
+  // Remove active worms instead of freezing them mid-strike. The attack timer
+  // stays paused and resumes with its remaining delay after the player exits.
+  clearAttacks();
+  threatLabel.textContent = '';
+  threatLabel.classList.remove('active');
   ornithopterLookYaw = 0;
   ornithopterLookPitch = -0.18;
   yaw = ornithopter.yaw - Math.PI / 2;
@@ -364,6 +386,7 @@ function spawnAttack() {
 }
 
 function damagePlayer(amount) {
+  if (inOrnithopter) return;
   player.health = Math.max(0, player.health - amount);
   damageFlashTimer = 0.5;
   cameraShake = Math.max(cameraShake, 0.35);
@@ -384,6 +407,11 @@ function threatDirection(attack) {
 }
 
 function updateAttacks(dt) {
+  if (inOrnithopter) {
+    threatLabel.textContent = '';
+    threatLabel.classList.remove('active');
+    return;
+  }
   attackTimer -= dt;
   if (attackTimer <= 0 && attacks.length < 2) {
     spawnAttack();
@@ -611,6 +639,8 @@ const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
   stats.begin();
+  const frameStart = performance.now();
+  renderer.info.reset();
   const dt = Math.min(clock.getDelta(), 0.05);
   if (started && !paused) {
     updatePlayer(dt);
@@ -619,6 +649,23 @@ function animate() {
   }
   updateAmbient(dt);
   composer.render();
-  stats.end();
+  const frameEnd = stats.end();
+  cpuFrameTotal += frameEnd - frameStart;
+  cpuFrameCount += 1;
+  detailedStatsTimer += (frameEnd - detailedStatsPrevious) / 1000;
+  detailedStatsPrevious = frameEnd;
+  if (detailedStatsTimer >= 1) {
+    gpuPanel.update(renderer.info.render.calls, 1000);
+    cpuPanel.update(cpuFrameTotal / cpuFrameCount, 50);
+    if (ramPanel && performance.memory) {
+      ramPanel.update(
+        performance.memory.usedJSHeapSize / 1048576,
+        performance.memory.jsHeapSizeLimit / 1048576,
+      );
+    }
+    detailedStatsTimer = 0;
+    cpuFrameTotal = 0;
+    cpuFrameCount = 0;
+  }
 }
 animate();

@@ -149,6 +149,7 @@ export class SandwormVisual {
       size: 0.7,
       transparent: true,
       opacity: 0,
+      depthTest: true,
       depthWrite: false,
     }));
     this.dust.position.copy(this.target);
