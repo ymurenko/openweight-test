@@ -20,7 +20,17 @@ Open the local address printed by the server. The server uses Node's built-in HT
 - **Shift** — sprint
 - **Space** — jump when grounded; land on terrain, rock, or harvester surfaces
 - **E** — enter a nearby ornithopter; while flying low enough, request touchdown
-- **Esc** — release the pointer and pause
+- **Esc** — release the pointer and pause; the pause menu contains screenshot and debug tools
+
+### Screenshot and debug tools
+
+Open **Esc → Capture screenshot** to download a PNG through the browser's normal downloads flow. The capture is taken immediately after the WebGL post-processing render and contains only the 3D canvas: Stats.js, the HUD, and the pause menu are not included. The filename includes a timestamp.
+
+The pause menu also provides three independent debug options:
+
+- **Free flight** — a separate no-gravity, no-collision debug camera. WASD and the mouse move/look, **Space** ascends, and **Shift** descends. It starts at the current view and leaves the underlying walker and ornithopter state untouched; normal updates resume when it is switched off. Attacks and debris do not advance while this camera is active.
+- **World coordinates** — shows the active view's world X/Y/Z position, yaw, pitch, and grounded/airborne or ornithopter state. Walking coordinates refer to the player's feet; free-flight coordinates refer to the debug camera.
+- **Collision geometry** — overlays the registered rock, harvester, and animated ornithopter collision triangles in cyan/magenta, with rectangular bounds used only for colliders that have no triangle data. The overlay follows the aircraft as it moves.
 
 While flying the ornithopter, **W/S** move forward/back and **Space/Shift** climb/descend. With W or S held, **A/D** turn; with neither pressed, **A/D** strafe left/right instead. Diving accelerates smoothly to a maximum total speed of **72 units/s**, twice the normal 36-unit/s flight speed. Releasing **Shift** immediately starts a five-second linear recovery ramp from the current dive speed (72 units/s at full dive) down to **35 units/s**, after which normal flight resumes; pressing Shift again cancels the recovery. The mouse orbits the third-person camera without changing the flight controls. After entering, the start (0–11s) and liftoff (11–16s) stages play automatically; the startup sound plays through both stages and the flight sound begins after it ends naturally, without cutting it off. Controls unlock for the flying stage, whose two-second animation loops as three passes matched to the six-second flight sound. Nose-up climbing reduces forward airspeed, while a nose-down descent strongly increases it. Low altitude shows **Press E to land** instead of triggering an animation automatically. Requesting landing lets the current flight loop finish before the touchdown animation and landing sound begin. Touchdown is followed immediately by power-down; the landing sound may continue during power-down. The player remains in the cockpit until the touchdown and power-down animations and the landing audio have all finished, then returns to first-person walking beside the aircraft when a safe exit is available. Start, flight, and landing sounds are mutually exclusive. If every nearby exit is obstructed, the cockpit remains active and retries instead of teleporting into geometry.
 
@@ -45,7 +55,8 @@ This work is based on "Atreides ornithopter from Dune" (https://sketchfab.com/3d
 ## Project layout
 
 - `server.js` — small static server for the game, pinned browser modules, and local assets (including glTF, GLB, and bin files)
-- `src/main.js` — renderer, player controls, game loop, and attack scheduling
+- `src/main.js` — renderer, player controls, game loop, attack scheduling, and debug-tool integration
+- `src/debug.js` — free-flight movement, coordinate formatting, clean canvas downloads, and collision wireframes
 - `src/post-processing.js` — advanced cinematic effects and tone mapping
 - `src/physics.js` — pooled Cannon-es impact debris
 - `src/terrain.js` — deterministic simplex-noise dunes, arroyos, the local harvester dune, mesh-aligned height sampling, the threefold-expanded playable world, broad distant dune ridges, a surrounding distant-terrain ring, and rock geometry

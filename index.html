@@ -35,6 +35,10 @@
           <div><span>SPEED</span><strong id="flight-speed">0</strong><small>u/s</small></div>
           <div><span>ALTITUDE</span><strong id="flight-altitude">0.0</strong><small>m AGL</small></div>
         </div>
+        <div id="debug-coordinates" class="hidden" aria-label="Debug world coordinates">
+          <strong id="debug-position">X 0.00  Y 0.00  Z 0.00</strong>
+          <small id="debug-view">YAW 0.0°  PITCH 0.0°</small>
+        </div>
         <div class="hud-bottom">
           <div class="health-block">
             <div class="label-row"><span>VITALS</span><span id="health-value">100</span></div>
@@ -72,6 +76,15 @@
           <p class="eyebrow">THE DESERT WAITS</p>
           <h2>PAUSED</h2>
           <p class="intro">Click below to return to the dunes.</p>
+          <fieldset class="debug-options">
+            <legend>DEBUG TOOLS</legend>
+            <label><input id="debug-free-flight" type="checkbox" /> <span>Free flight</span></label>
+            <small>WASD + mouse · Space up · Shift down</small>
+            <label><input id="debug-coordinates-toggle" type="checkbox" /> <span>World coordinates</span></label>
+            <label><input id="debug-collisions-toggle" type="checkbox" /> <span>Collision geometry</span></label>
+            <button id="screenshot-button" class="secondary-button" type="button">CAPTURE SCREENSHOT</button>
+            <p id="debug-status" role="status" aria-live="polite"></p>
+          </fieldset>
           <button id="resume-button" type="button">CONTINUE <span>→</span></button>
           <p class="fine-print">Esc releases the mouse at any time</p>
         </div>

@@ -15,6 +15,13 @@ import {
 } from './ornithopter.js';
 import { loadOrnithopterAudio } from './ornithopter-audio.js';
 import { loadSoundscape } from './soundscape.js';
+import {
+  CollisionDebugView,
+  downloadCanvasScreenshot,
+  formatCoordinates,
+  formatViewAngles,
+  updateFreeFlight,
+} from './debug.js';
 import { DebrisField } from './physics.js';
 import {
   attackHasLineOfSight,
@@ -64,6 +71,14 @@ const damageFlash = document.querySelector('#damage-flash');
 const flightData = document.querySelector('#flight-data');
 const flightSpeed = document.querySelector('#flight-speed');
 const flightAltitude = document.querySelector('#flight-altitude');
+const debugCoordinates = document.querySelector('#debug-coordinates');
+const debugPosition = document.querySelector('#debug-position');
+const debugView = document.querySelector('#debug-view');
+const freeFlightToggle = document.querySelector('#debug-free-flight');
+const coordinatesToggle = document.querySelector('#debug-coordinates-toggle');
+const collisionsToggle = document.querySelector('#debug-collisions-toggle');
+const screenshotButton = document.querySelector('#screenshot-button');
+const debugStatus = document.querySelector('#debug-status');
 
 let sandwormModel;
 let harvesterModel;
@@ -183,6 +198,8 @@ function setOrnithopterCollidersActive(active) {
   if (!active && index >= 0) movementColliders.splice(index, 1);
 }
 const debris = new DebrisField(scene);
+const collisionDebug = new CollisionDebugView(scene);
+collisionDebug.setStaticColliders(rockColliders);
 
 const composer = createPostProcessing(renderer, scene, camera);
 
@@ -261,9 +278,12 @@ let walkTime = 0;
 let ambientTime = 0;
 let damageFlashTimer = 0;
 let cameraShake = 0;
+const debug = { freeFlight: false, coordinates: false, collisions: false };
+const debugCameraPosition = new THREE.Vector3();
+let screenshotRequested = false;
 
 function updateHud() {
-  const flying = inOrnithopter && ornithopter.mode === 'flying';
+  const flying = inOrnithopter && ornithopter.mode === 'flying' && !debug.freeFlight;
   flightData.classList.toggle('hidden', !flying);
   if (flying) {
     const readouts = ornithopter.flightReadouts();
@@ -274,9 +294,22 @@ function updateHud() {
   healthFill.style.width = `${player.health}%`;
   healthFill.style.background = player.health < 35 ? '#e66f4e' : '#e3bd82';
   attackCountLabel.textContent = survivedAttacks;
+  debugCoordinates.classList.toggle('hidden', !debug.coordinates);
+  if (debug.coordinates) {
+    const position = debug.freeFlight ? debugCameraPosition : player.position;
+    const state = debug.freeFlight
+      ? 'FREE FLIGHT'
+      : inOrnithopter ? ornithopter.mode.toUpperCase() : player.grounded ? 'GROUNDED' : 'AIRBORNE';
+    debugPosition.textContent = formatCoordinates(position);
+    debugView.textContent = `${formatViewAngles(yaw, pitch)} · ${state}`;
+  }
   const nearOrnithopter = !inOrnithopter
     && horizontalDistance(player.position, ornithopter.position) <= ORNITHOPTER_ENTER_RADIUS;
-  if (inOrnithopter) {
+  if (debug.freeFlight) {
+    abilityKey.textContent = 'FREE';
+    jumpLabel.textContent = 'DEBUG FLIGHT';
+    abilityDescription.textContent = 'WASD + mouse · Space up · Shift down';
+  } else if (inOrnithopter) {
     if (ornithopter.mode === 'flying' && ornithopter.canRequestLanding()) {
       abilityKey.textContent = 'E';
       jumpLabel.textContent = 'Press E to land';
@@ -329,6 +362,9 @@ function clearAttacks() {
 
 function resetGame() {
   clearAttacks();
+  debug.freeFlight = false;
+  freeFlightToggle.checked = false;
+  screenshotRequested = false;
   soundscape?.reset();
   debris.clear();
   inOrnithopter = false;
@@ -453,7 +489,7 @@ function exitOrnithopter() {
 }
 
 function tryJump() {
-  if (!started || paused || inOrnithopter) return;
+  if (!started || paused || inOrnithopter || debug.freeFlight) return;
   if (jumpPlayer(player)) showMessage('JUMP', 0.5);
 }
 
@@ -469,7 +505,7 @@ function spawnAttack() {
 }
 
 function damagePlayer(amount) {
-  if (inOrnithopter) return;
+  if (inOrnithopter || debug.freeFlight) return;
   player.health = Math.max(0, player.health - amount);
   damageFlashTimer = 0.5;
   cameraShake = Math.max(cameraShake, 0.35);
@@ -490,6 +526,11 @@ function threatDirection(attack) {
 }
 
 function updateAttacks(dt) {
+  if (debug.freeFlight) {
+    threatLabel.textContent = '';
+    threatLabel.classList.remove('active');
+    return;
+  }
   if (inOrnithopter) {
     threatLabel.textContent = '';
     threatLabel.classList.remove('active');
@@ -567,6 +608,15 @@ function updateOrnithopterCamera(dt) {
 }
 
 function updatePlayer(dt) {
+  if (debug.freeFlight) {
+    updateFreeFlight(debugCameraPosition, keys, yaw, pitch, dt);
+    camera.position.copy(debugCameraPosition);
+    camera.rotation.set(pitch, yaw, 0);
+    player.moving = false;
+    updateHud();
+    return;
+  }
+
   const event = ornithopter.update(
     dt, inOrnithopter ? flightControlsFromKeys(keys) : {},
   );
@@ -627,6 +677,11 @@ function updateSoundscape(dt) {
   if (!soundscape) return;
   if (!started || paused) {
     soundscape.stopFootsteps();
+    return;
+  }
+  if (debug.freeFlight) {
+    soundscape.stopFootsteps();
+    soundscape.updateWind(dt, 0, false);
     return;
   }
 
@@ -698,9 +753,10 @@ function updateAmbient(dt) {
   }
   streakAttribute.needsUpdate = true;
 
-  sandField.position.set(player.position.x, heightAt(player.position.x, player.position.z) - 1.7, player.position.z);
-  sunLight.position.set(player.position.x - 45, player.position.y + 70, player.position.z + 25);
-  sunLight.target.position.set(player.position.x, player.position.y, player.position.z);
+  const focus = debug.freeFlight ? debugCameraPosition : player.position;
+  sandField.position.set(focus.x, heightAt(focus.x, focus.z) - 1.7, focus.z);
+  sunLight.position.set(focus.x - 45, focus.y + 70, focus.z + 25);
+  sunLight.target.position.set(focus.x, focus.y, focus.z);
   sunLight.target.updateMatrixWorld();
 
   if (damageFlashTimer > 0) {
@@ -716,11 +772,21 @@ function updateAmbient(dt) {
   }
 }
 
+function updateDebugVisuals() {
+  collisionDebug.setVisible(debug.collisions);
+  if (!debug.collisions) return;
+  // Aircraft colliders are animated, so rebuild only their lightweight line
+  // geometry while the overlay is enabled. Static rock and harvester hulls are
+  // built once above.
+  ornithopter.updateCollider();
+  collisionDebug.updateDynamicColliders(ornithopter.colliders);
+}
+
 document.addEventListener('keydown', (event) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   keys.add(event.code);
   if (event.code === 'Space' && !event.repeat) tryJump();
-  if (event.code === 'KeyE' && !event.repeat && started && !paused) {
+  if (event.code === 'KeyE' && !event.repeat && started && !paused && !debug.freeFlight) {
     if (inOrnithopter) {
       if (ornithopter.requestLanding()) showMessage('TOUCHDOWN — CONTROLS RELEASED', 2);
       else if (ornithopter.mode === 'flying') {
@@ -740,7 +806,7 @@ document.addEventListener('keyup', (event) => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
 document.addEventListener('mousemove', (event) => {
   if (!pointerLocked || !started || paused) return;
-  if (inOrnithopter) {
+  if (inOrnithopter && !debug.freeFlight) {
     ornithopterLookYaw -= event.movementX * 0.002;
     ornithopterLookPitch = clamp(
       ornithopterLookPitch - event.movementY * 0.002, -1.15, 1.15,
@@ -760,6 +826,31 @@ document.addEventListener('pointerlockchange', () => {
 });
 canvas.addEventListener('click', () => {
   if (started && !pointerLocked) canvas.requestPointerLock?.();
+});
+freeFlightToggle.addEventListener('change', () => {
+  debug.freeFlight = freeFlightToggle.checked;
+  if (debug.freeFlight) {
+    // Start at the current view, but leave the underlying player and aircraft
+    // untouched. Normal updates resume from that state when the toggle ends.
+    debugCameraPosition.copy(camera.position);
+    showMessage('DEBUG FREE FLIGHT — WASD + MOUSE · SPACE/SHIFT VERTICAL', 4);
+    if (started) canvas.requestPointerLock?.();
+  } else {
+    showMessage('DEBUG FREE FLIGHT OFF', 2);
+  }
+  updateHud();
+});
+coordinatesToggle.addEventListener('change', () => {
+  debug.coordinates = coordinatesToggle.checked;
+  updateHud();
+});
+collisionsToggle.addEventListener('change', () => {
+  debug.collisions = collisionsToggle.checked;
+  updateDebugVisuals();
+});
+screenshotButton.addEventListener('click', () => {
+  screenshotRequested = true;
+  debugStatus.textContent = 'CAPTURING CLEAN WEBGL VIEW…';
 });
 startButton.addEventListener('click', startGame);
 resumeButton.addEventListener('click', () => canvas.requestPointerLock?.());
@@ -785,10 +876,20 @@ function animate() {
     updatePlayer(dt);
     updateAttacks(dt);
     updateSoundscape(dt);
-    debris.update(dt);
+    if (!debug.freeFlight) debris.update(dt);
   }
   updateAmbient(dt);
+  updateDebugVisuals();
   composer.render();
+  if (screenshotRequested) {
+    screenshotRequested = false;
+    downloadCanvasScreenshot(canvas)
+      .then((filename) => { debugStatus.textContent = `SAVED ${filename}`; })
+      .catch((error) => {
+        console.error('Screenshot capture failed.', error);
+        debugStatus.textContent = 'SCREENSHOT FAILED — SEE CONSOLE';
+      });
+  }
   const frameEnd = stats.end();
   cpuFrameTotal += frameEnd - frameStart;
   cpuFrameCount += 1;

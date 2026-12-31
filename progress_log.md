@@ -355,4 +355,12 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - Updated gain regressions and documentation. **[tested]** Full `npm test`: 72 passed, 0 failed; syntax checks and `git diff --check` passed.
 - **[not tested]** Browser listening review; no browser is installed.
 
+### Screenshot and debug tools — 2026-12-31
+
+- Added an Esc-menu screenshot button that captures the WebGL canvas immediately after post-processing and downloads a timestamped PNG through the browser's normal download flow. Stats.js, HUD, and pause UI are not part of the canvas capture.
+- Added independent debug options for a separate no-gravity/no-collision free-flight camera, world-coordinate readout, and triangle/box collision wireframes. Free flight leaves the underlying player and ornithopter state untouched and pauses attack/debris advancement while active.
+- Coordinate readout includes X/Y/Z, yaw, pitch, and grounded/airborne or ornithopter state. Collision overlay includes static rock/harvester hulls and refreshed animated ornithopter hulls.
+- Added pure helper and Three.js regression coverage for movement, formatting, screenshot download, and collision lines. **[tested]** Full `npm test`: 78 passed, 0 failed; syntax checks and `git diff --check` passed.
+- **[not tested]** Browser pointer-lock, download, and visual overlay review; no browser is installed.
+
 - Any future external asset requires a separate license and safety review.
