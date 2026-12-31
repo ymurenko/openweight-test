@@ -299,4 +299,12 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[tested]** Full `npm test`: 64 passed, 0 failed. Syntax checks for the changed JavaScript files and `git diff --check` passed.
 - **[not tested]** Browser/WebGL review of the slower recovery remains pending because no browser is installed.
 
+### Five-second Shift-release recovery — 2026-12-31
+
+- Replaced exponential post-dive recovery with a timed linear ramp that starts on the Shift release frame. From a full dive, total speed decreases from 72 units/s to 35 units/s over five seconds, matching the HUD's total-velocity readout.
+- Pressing Shift again cancels recovery and resumes diving; landing, entry, and reset clear recovery state. Existing collision, vertical-motion, turning, and strafing paths remain in use.
+- Added a regression checking immediate slowing, the 53.5-unit/s midpoint at 2.5 seconds, and the 35-unit/s endpoint at five seconds.
+- **[tested]** Full `npm test`: 64 passed, 0 failed. Syntax checks for the changed JavaScript files and `git diff --check` passed.
+- **[not tested]** Browser/WebGL review of the timed recovery remains pending because no browser is installed.
+
 - Any future external asset requires a separate license and safety review.

@@ -22,6 +22,9 @@ export const LANDING_PROMPT_HEIGHT = 3;
 
 export const FLIGHT_SPEED = 36;
 const DIVE_SPEED_MULTIPLIER = 2;
+const MAX_DIVE_SPEED = FLIGHT_SPEED * DIVE_SPEED_MULTIPLIER;
+const DIVE_RECOVERY_END_SPEED = 35;
+const DIVE_RECOVERY_DURATION = 5;
 const TURN_SPEED = 1.25;
 const CLIMB_SPEED = 12;
 const DESCENT_SPEED = 10;
@@ -771,6 +774,8 @@ export class OrnithopterVehicle {
     this.pitch = 0;
     this.roll = 0;
     this.velocity.set(0, 0, 0);
+    this.diveRecovery = null;
+    this.diveInputHeld = false;
     const spawn = this.findSafeParkingPose();
     this.spawnPose = spawn;
     this.position.set(spawn.x, spawn.y, spawn.z);
@@ -1293,6 +1298,8 @@ export class OrnithopterVehicle {
     this.takeoffPitch = this.pitch;
     this.takeoffRoll = this.roll;
     this.velocity.set(0, 0, 0);
+    this.diveRecovery = null;
+    this.diveInputHeld = false;
     this.playAction('start', THREE.LoopOnce);
     return true;
   }
@@ -1317,6 +1324,8 @@ export class OrnithopterVehicle {
     this.landingRoll = pose.roll;
     this.landingYaw = this.yaw;
     this.velocity.set(0, 0, 0);
+    this.diveRecovery = null;
+    this.diveInputHeld = false;
     this.playAction('touchdown', THREE.LoopOnce);
     return true;
   }
@@ -1334,11 +1343,23 @@ export class OrnithopterVehicle {
     const turn = strafing ? 0 : turnInput;
     this.yaw += turn * TURN_SPEED * dt;
 
+    // Start the timed recovery on the Shift release frame, rather than waiting
+    // for downward momentum to dissipate. Pressing Shift again cancels it.
+    const diveReleased = this.diveInputHeld && !controls.down;
+    if (controls.down) this.diveRecovery = null;
+    if (diveReleased) {
+      const startSpeed = Math.min(this.velocity.length(), MAX_DIVE_SPEED);
+      this.diveRecovery = startSpeed > DIVE_RECOVERY_END_SPEED
+        ? { elapsed: 0, startSpeed }
+        : null;
+    }
+    this.diveInputHeld = Boolean(controls.down);
+
     const forward = this.forwardVector();
     const diving = verticalInput < 0 || this.velocity.y < -0.01;
     // An active dive accelerates smoothly toward twice the normal flight speed.
     // Outside a dive, retain the established pitch-dependent climb/descent
-    // airspeed response, with a slower ramp while recovering from dive speed.
+    // airspeed response; Shift release uses the timed recovery ramp below.
     const airspeedFactor = diving
       ? DIVE_SPEED_MULTIPLIER
       : this.pitch < 0
@@ -1357,21 +1378,28 @@ export class OrnithopterVehicle {
     targetVelocity.y = verticalInput >= 0
       ? verticalInput * CLIMB_SPEED
       : verticalInput * DESCENT_SPEED;
-    // Halve the response rate during a dive and while recovering from its
-    // overspeed, doubling both time constants without changing the speed cap.
+    // Halve the response rate during a dive so the exponential ramp takes
+    // twice as long to approach maximum speed, without changing its cap.
     const baseResponseRate = verticalInput < 0 ? 4.5 : 3;
-    const recoveringFromDive = !diving
-      && Math.hypot(this.velocity.x, this.velocity.z) > FLIGHT_SPEED;
-    const responseRate = (diving || recoveringFromDive)
-      ? baseResponseRate * 0.5
-      : baseResponseRate;
+    const responseRate = diving ? baseResponseRate * 0.5 : baseResponseRate;
     const response = 1 - Math.exp(-dt * responseRate);
     this.velocity.lerp(targetVelocity, response);
     if (diving) {
       // The HUD and movement both use the full velocity vector, so cap the
       // combined forward and vertical speed rather than only its XZ component.
-      const maximumDiveSpeed = FLIGHT_SPEED * DIVE_SPEED_MULTIPLIER;
-      if (this.velocity.length() > maximumDiveSpeed) this.velocity.setLength(maximumDiveSpeed);
+      if (this.velocity.length() > MAX_DIVE_SPEED) this.velocity.setLength(MAX_DIVE_SPEED);
+    }
+    if (this.diveRecovery) {
+      this.diveRecovery.elapsed += dt;
+      const progress = clamp01(this.diveRecovery.elapsed / DIVE_RECOVERY_DURATION);
+      const recoverySpeed = THREE.MathUtils.lerp(
+        this.diveRecovery.startSpeed,
+        DIVE_RECOVERY_END_SPEED,
+        progress,
+      );
+      // Match the HUD's total-speed readout, including vertical velocity.
+      if (this.velocity.lengthSq() > 0) this.velocity.setLength(recoverySpeed);
+      if (progress >= 1) this.diveRecovery = null;
     }
     this.position.addScaledVector(this.velocity, dt);
 
