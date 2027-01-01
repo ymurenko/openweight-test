@@ -175,6 +175,8 @@ test('near terrain uses a slope-masked ripple normal map when supplied', () => {
     assert.equal(terrain.material.normalMap, normalMap);
     assert.equal(typeof terrain.material.onBeforeCompile, 'function');
     assert.ok(terrain.material.normalScale.x > 0);
+    assert.ok(terrain.material.normalScale.x <= 0.2,
+      'close-up ripples should remain subtle under low sunlight');
   } finally {
     terrain.geometry.dispose();
     terrain.material.dispose();

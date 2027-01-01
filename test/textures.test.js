@@ -55,8 +55,8 @@ test('sand has varied grain and soft, broken ripple normals', () => {
       maximum = Math.max(maximum, value);
     }
     const samples = normal.length / 4;
-    assert.ok(deviation / samples < 35, 'ripple normals should be subtle, not hatched');
-    assert.ok(maximum < 60, 'isolated ripple normals should not be too strong');
+    assert.ok(deviation / samples < 15, 'ripple normals should be subtle, not hatched');
+    assert.ok(maximum < 35, 'isolated ripple normals should not be too strong');
 
     const flat = flatPatchMap.image.imageData.data;
     const flatColors = new Set();

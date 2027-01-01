@@ -43,7 +43,7 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M4 — Ground-level sand movement and impact detailing
 
-**Status: Implemented — awaiting browser visual review**
+**Status: Implemented — browser screenshots reviewed; ground-detail polish applied**
 
 Terrain shape
 
@@ -63,7 +63,7 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 
 ### M5 — Visual verification and polish
 
-**Status: Pending — M4 implemented; browser review required**
+**Status: In progress — screenshot review completed; final visual approval pending**
 
 - Review the complete experience in a browser when one is available.
 - Tune composition, scale, materials, and performance based on observed results.
@@ -91,6 +91,15 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 - Masked the modulation by world normal so nearly level ground between dunes receives the variation while sloping dune faces retain their existing appearance.
 - **[tested]** Full `npm test`: 83 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review and shader compilation; no browser is installed in this environment.
+
+### Browser screenshot review — 2027-01-01
+
+- Reviewed the supplied aerial and ground-level screenshots. The aerial view shows the broad dune forms, warm haze, and layered horizon, but some crests still read as overly parallel.
+- The ground view showed excessively regular, high-contrast ripples and insufficiently readable flat-ground patches.
+- Reduced ripple normal strength and normal-map deviation, increased phase warping, and made ripple patches sparser and more disconnected. Increased the flat-only patch modulation while retaining its slope mask.
+- Terrain height, gameplay, collision, audio, and debug behavior were not changed.
+- **[tested]** Full `npm test`: 83 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed. The updated normal-map preview was inspected.
+- **[not tested]** A new browser/WebGL review of this polish; final visual approval and terrain-crest tuning remain pending.
 
 ## Verification notes
 

@@ -118,14 +118,15 @@ export function createSandTexture() {
     for (let x = 0; x < size; x += 1) {
       const u = x / size;
       const v = y / size;
-      const warp = periodicFbm(u, v, 4, 4, 404) * 3.2
-        + periodicFbm(u, v, 12, 2, 505) * 0.8;
-      // 72/-54 is 90 cycles along the wind projection (0.8, -0.6).
-      const phase = tau * (72 * u - 54 * v) + warp;
+      const warp = periodicFbm(u, v, 3, 4, 404) * 7.5
+        + periodicFbm(u, v, 9, 3, 505) * 2;
+      // 36/-27 is 45 cycles along the wind projection (0.8, -0.6).
+      // Larger phase warping and sparse masks prevent continuous hatch lines.
+      const phase = tau * (36 * u - 27 * v) + warp;
       const patch = periodicFbm(u, v, 3, 4, 606) * 0.5 + 0.5;
-      const rippleStrength = smoothstep(0.3, 0.72, patch);
-      const ripple = Math.sin(phase) * rippleStrength * 0.7;
-      heights[y * size + x] = ripple + (normalRandom() - 0.5) * 0.12;
+      const rippleStrength = smoothstep(0.38, 0.78, patch);
+      const ripple = Math.sin(phase) * rippleStrength * 0.5;
+      heights[y * size + x] = ripple + (normalRandom() - 0.5) * 0.08;
     }
   }
   for (let y = 0; y < size; y += 1) {
@@ -136,8 +137,8 @@ export function createSandTexture() {
       const up = heights[((y + size - 1) % size) * size + x];
       const down = heights[((y + 1) % size) * size + x];
       // Keep the perturbation subtle: sand should read as grains, not stripes.
-      const nx = -(right - left) * 0.38;
-      const ny = -(down - up) * 0.38;
+      const nx = -(right - left) * 0.32;
+      const ny = -(down - up) * 0.32;
       const length = Math.hypot(nx, ny, 1);
       normalImage.data[offset] = clampByte((nx / length * 0.5 + 0.5) * 255);
       normalImage.data[offset + 1] = clampByte((ny / length * 0.5 + 0.5) * 255);

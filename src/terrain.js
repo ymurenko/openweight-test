@@ -235,7 +235,7 @@ export function createTerrain(textures = {}) {
     vertexColors: true,
     map: textures.map ?? null,
     normalMap: textures.normalMap ?? null,
-    normalScale: new THREE.Vector2(0.32, 0.32),
+    normalScale: new THREE.Vector2(0.18, 0.18),
     roughness: 0.98,
     metalness: 0,
   });
@@ -266,7 +266,7 @@ uniform sampler2D flatPatchMap;
   vec3 sandPatchA = texture2D(flatPatchMap, vSandWorldPosition.xz * 0.006).rgb;
   vec3 sandPatchB = texture2D(flatPatchMap, vSandWorldPosition.xz * 0.017 + vec2(0.37, 0.61)).rgb;
   vec3 sandPatches = mix(sandPatchA, sandPatchB, 0.22);
-  diffuseColor.rgb *= mix(vec3(1.0), 0.5 + sandPatches, sandFlatMask * 0.7);
+  diffuseColor.rgb *= mix(vec3(1.0), 0.5 + sandPatches, sandFlatMask * 0.95);
 #endif`);
       if (textures.normalMap) {
         // The normal map is view-space after Three.js applies its tangent frame.
@@ -282,7 +282,7 @@ uniform sampler2D flatPatchMap;
 #endif`);
       }
     };
-    material.customProgramCacheKey = () => 'arrakis-sand-flat-patches-v3';
+    material.customProgramCacheKey = () => 'arrakis-sand-flat-patches-v4';
   }
   const terrain = new THREE.Mesh(geometry, material);
   terrain.receiveShadow = true;
