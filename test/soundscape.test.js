@@ -116,10 +116,10 @@ test('sandworm burst plays at mouth emergence with distance attenuation', () => 
   const clip = audio.playSandwormBurst({ distance: 40 });
   assert.equal(clip.name, 'burst');
   assert.equal(clip.source.started, true);
-  assert.equal(clip.gainNode.gain.value, 1.5);
-  assert.equal(BURST_GAIN, 3);
-  assert.equal(burstDistanceGain(0), 3);
-  assert.equal(burstDistanceGain(80), 1);
+  assert.equal(clip.gainNode.gain.value, 2);
+  assert.equal(BURST_GAIN, 4);
+  assert.equal(burstDistanceGain(0), 4);
+  assert.equal(burstDistanceGain(80), 4 / 3);
   audio.playEruption();
   audio.reset();
   assert.equal(clip.source.stopped, true, 'reset cancels an active mouth-burst sound');

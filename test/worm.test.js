@@ -77,12 +77,12 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
     assert.ok(Math.abs(POP_UP_HEIGHT / FULL_POP_UP_HEIGHT - 0.31) < 1e-6);
     assert.equal(SANDWORM_ANIMATION_RATE, 0.5);
     assert.equal(WARNING_DURATION, 6.4);
-    assert.equal(SANDWORM_DISAPPEARANCE_DURATION, 11.2);
+    assert.equal(SANDWORM_DISAPPEARANCE_DURATION, 13);
     assert.equal(SANDWORM_ERUPTION_DURATION, 12);
     assert.equal(ERUPTION_PLAYBACK_DURATION, 14.2);
     assert.equal(ERUPTION_PLAYBACK_RATE, 12 / 14.2);
     assert.equal(ATTACK_DURATION, 14.2);
-    assert.equal(ATTACK_DURATION - SANDWORM_DISAPPEARANCE_DURATION, 3);
+    assert.ok(Math.abs(ATTACK_DURATION - SANDWORM_DISAPPEARANCE_DURATION - 1.2) < 1e-10);
 
     worm.update(0);
     assert.equal(worm.warning.visible, true);
@@ -100,6 +100,8 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
     assert.ok(bursts[0][1].innerRadius > ATTACK_RADIUS * 0.8,
       'the dense wall starts at the warning-circle edge');
     assert.equal(bursts[1][1].count, 64);
+    assert.ok(bursts[1][1].radius >= ATTACK_RADIUS * 0.9,
+      'central clouds cover the complete body footprint');
     assert.ok(bursts[1][1].size >= bursts[0][1].size,
       'central clouds conceal the ground clipped by the worm');
     const firstHeight = worm.group.position.y;
@@ -114,7 +116,7 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
     worm.update(SANDWORM_DISAPPEARANCE_DURATION - 0.01);
     assert.equal(worm.group.visible, true);
     worm.update(SANDWORM_DISAPPEARANCE_DURATION);
-    assert.equal(worm.group.visible, false, 'the popup is gone three seconds before audio ends');
+    assert.equal(worm.group.visible, false, 'the slowed popup is gone before audio ends');
 
     worm.update(ATTACK_DURATION);
     assert.equal(worm.group.visible, false);
@@ -132,13 +134,46 @@ test('sandworm eases out as it returns into the ground', () => {
   const worm = new SandwormVisual(scene, new THREE.Vector3(), template);
   try {
     for (const progress of [0.25, 0.5, 0.75]) {
-      const strikeAge = 1.5 + progress * 0.9;
+      const strikeAge = 1.5 + progress * 1.8;
       worm.update(WARNING_DURATION + strikeAge / SANDWORM_ANIMATION_RATE);
       const expectedRise = (1 - progress) ** 3;
       const expectedY = worm.target.y - FULL_POP_UP_HEIGHT + expectedRise * POP_UP_HEIGHT;
       assert.ok(Math.abs(worm.group.position.y - expectedY) < 1e-8,
         'the return uses cubic ease-out rather than a linear drop');
     }
+  } finally {
+    worm.dispose();
+    disposeObject(template);
+  }
+});
+
+test('sandworm emits footprint dust during its slowed return and stops underground', () => {
+  const scene = new THREE.Scene();
+  const template = createTemplate();
+  const emissions = [];
+  const dust = {
+    burst() {},
+    emit: (position, options) => emissions.push({ position, options }),
+  };
+  const worm = new SandwormVisual(scene, new THREE.Vector3(), template, dust);
+  try {
+    worm.update(SANDWORM_MOUTH_EMERGENCE_AGE);
+    worm.update(WARNING_DURATION + 1.5 / SANDWORM_ANIMATION_RATE);
+    const beforeReturn = emissions.length;
+    assert.ok(beforeReturn > 0, 'the body emits dust while it intersects the ground');
+
+    worm.update(WARNING_DURATION + (1.5 + 0.25 * 1.8) / SANDWORM_ANIMATION_RATE);
+    assert.ok(emissions.length > beforeReturn, 'the return emits more footprint dust');
+    assert.ok(emissions.some(({ options }) => options.innerRadius > ATTACK_RADIUS * 0.7),
+      'the outer clipping boundary receives a ring of dust');
+    assert.ok(emissions.some(({ options }) => options.innerRadius === undefined
+      && options.radius >= ATTACK_RADIUS * 0.7),
+    'interior clouds cover the rest of the footprint');
+
+    const beforeDisappearance = emissions.length;
+    worm.update(SANDWORM_DISAPPEARANCE_DURATION);
+    assert.equal(worm.group.visible, false);
+    assert.equal(emissions.length, beforeDisappearance, 'no dust is emitted after disappearance');
   } finally {
     worm.dispose();
     disposeObject(template);

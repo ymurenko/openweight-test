@@ -9,13 +9,15 @@ const BASE_ATTACK_DURATION = 6.5;
 // These are real-time durations. The visual timeline advances at half speed,
 // while the attack scheduler retains its independent 18–26 second cooldown.
 export const WARNING_DURATION = BASE_WARNING_DURATION / SANDWORM_ANIMATION_RATE;
-// The supplied eruption is a 12-second source clip. The worm's visible popup
-// ends at strikeAge 2.4 in animation time (11.2 real seconds from warning).
-// Stretch the attack/audio timeline so the clip ends three seconds after that
-// disappearance, while retaining the established popup animation.
+// The supplied eruption is a 12-second source clip. Keep its established
+// 14.2-second playback and attack timeline while the visible return is slowed.
 export const SANDWORM_ERUPTION_DURATION = 12;
-export const SANDWORM_ERUPTION_TAIL_DURATION = 3;
-export const SANDWORM_DISAPPEARANCE_DURATION = WARNING_DURATION + 2.4 / SANDWORM_ANIMATION_RATE;
+export const SANDWORM_ERUPTION_TAIL_DURATION = 1.2;
+const RETURN_START_AGE = 1.5;
+const RETURN_DURATION = 1.8;
+const RETURN_END_AGE = RETURN_START_AGE + RETURN_DURATION;
+export const SANDWORM_DISAPPEARANCE_DURATION = WARNING_DURATION
+  + RETURN_END_AGE / SANDWORM_ANIMATION_RATE;
 export const SANDWORM_MOUTH_EMERGENCE_AGE = WARNING_DURATION + 0.2 / SANDWORM_ANIMATION_RATE;
 export const ERUPTION_PLAYBACK_DURATION = SANDWORM_DISAPPEARANCE_DURATION
   + SANDWORM_ERUPTION_TAIL_DURATION;
@@ -98,6 +100,9 @@ export class SandwormVisual {
     this.scene = scene;
     this.dust = dust;
     this.dustEmitted = false;
+    this.dustEmission = 0;
+    this.lastDustAge = null;
+    this.groundPoint = new THREE.Vector3();
     this.target = target.clone();
     this.target.y = heightAt(target.x, target.z);
     this.group = new THREE.Group();
@@ -156,6 +161,9 @@ export class SandwormVisual {
 
     this.model = cloneModel(modelTemplate);
     this.group.add(this.model);
+    // Bounds are local to the group while it is still at the origin. They let
+    // the dust emitter stop once the visible body has passed below the sand.
+    this.modelBounds = new THREE.Box3().setFromObject(this.model);
     this.mouthLight = new THREE.PointLight(0xff7b42, 0, 32 * POPUP_SCALE);
     this.mouthLight.position.y = BODY_HEIGHT + 0.8 * POPUP_SCALE;
     this.group.add(this.mouthLight);
@@ -165,6 +173,8 @@ export class SandwormVisual {
   }
 
   update(age) {
+    const dustDt = this.lastDustAge === null ? 0 : Math.max(0, age - this.lastDustAge);
+    this.lastDustAge = age;
     // `age` is real time from the game loop; all visual timing uses the slower
     // animation clock so the warning, eruption, dust, and cleanup stay aligned.
     const animationAge = age * SANDWORM_ANIMATION_RATE;
@@ -202,10 +212,10 @@ export class SandwormVisual {
       });
       this.dust?.burst(this.target, {
         count: 64,
-        radius: ATTACK_RADIUS * 0.38,
+        radius: ATTACK_RADIUS * 0.92,
         speed: 8,
         upward: 5,
-        size: 16,
+        size: 18,
         growth: 22,
         lifetime: 5,
         opacity: 0.82,
@@ -217,9 +227,9 @@ export class SandwormVisual {
     else if (strikeAge < 0.8) rise = easeOut((strikeAge - 0.2) / 0.6);
     else if (strikeAge < 1.5) rise = 1;
     else {
-      const returnProgress = Math.min(1, (strikeAge - 1.5) / 0.9);
-      // Cubic ease-out: the worm starts descending promptly, then slows as the
-      // mouth settles back into the sand instead of stopping abruptly.
+      const returnProgress = Math.min(1, (strikeAge - RETURN_START_AGE) / RETURN_DURATION);
+      // Cubic ease-out over twice the former return duration: the worm starts
+      // descending promptly, then slows as it settles back into the sand.
       rise = (1 - returnProgress) ** 3;
     }
     // Use the real-time boundary directly so floating-point animation time
@@ -229,6 +239,50 @@ export class SandwormVisual {
     this.group.rotation.y = Math.sin(strikeAge * 1.4) * 0.08;
     this.group.rotation.z = Math.sin(strikeAge * 5) * 0.025 * rise;
     this.group.rotation.x = Math.cos(strikeAge * 3) * 0.02 * rise;
+
+    // Cover the complete footprint where the vertical body meets the sand.
+    // The ring hides the outside clipping boundary and the interior clouds
+    // hide boundaries across uneven terrain. Re-emit during both rise and
+    // return, but stop once the body bounds are completely below ground.
+    this.group.updateMatrixWorld(true);
+    this.groundPoint.set(this.target.x, this.target.y, this.target.z);
+    this.group.worldToLocal(this.groundPoint);
+    const intersectsTerrain = this.groundPoint.y >= this.modelBounds.min.y
+      && this.groundPoint.y <= this.modelBounds.max.y;
+    if (this.group.visible && intersectsTerrain && dustDt > 0) {
+      this.dustEmission += dustDt;
+      const interval = 0.2;
+      const emissions = Math.min(4, Math.floor(this.dustEmission / interval));
+      if (emissions > 0) {
+        this.dustEmission = Math.min(this.dustEmission - emissions * interval, interval);
+        for (let index = 0; index < emissions; index += 1) {
+          this.dust?.emit?.(this.target, {
+            count: 6,
+            innerRadius: ATTACK_RADIUS * 0.72,
+            radius: ATTACK_RADIUS * 0.98,
+            speed: 3,
+            upward: 3,
+            size: 12,
+            growth: 9,
+            lifetime: 2.4,
+            opacity: 0.58,
+          });
+          this.dust?.emit?.(this.target, {
+            count: 4,
+            radius: ATTACK_RADIUS * 0.72,
+            speed: 2,
+            upward: 2,
+            size: 14,
+            growth: 10,
+            lifetime: 2.2,
+            opacity: 0.62,
+          });
+        }
+      }
+    } else {
+      this.dustEmission = 0;
+    }
+
     this.mouthLight.intensity = rise * Math.max(0, 1 - strikeAge / 2.5) * 2;
     this.warning.visible = strikeAge < 0.35;
     this.ring.material.opacity = Math.max(0, 0.9 - strikeAge * 2);

@@ -113,13 +113,21 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 ### Dust, burst audio, and flight refinements — 2027-01-01
 
 - Enlarged the sandworm eruption into a dense ring at the warning-circle edge plus larger central clouds that conceal ground clipped by the worm.
-- Added playback for the user-supplied `assets/sandworm_burst.wav` at 3× gain with distance attenuation; it starts on the same event as the first visible mouth and dust frame at 6.8 seconds. The binary WAV remains uncommitted under the account's no-binary-files rule.
+- Added playback for the user-supplied `assets/sandworm_burst.wav` at 4× gain with distance attenuation; it starts on the same event as the first visible mouth and dust frame at 6.8 seconds.
 - Restricted ornithopter dust to measured inner-wing and wing-tip positions. Independent per-wing emission accumulators keep both wings supplied even at low emission rates. Tip clouds are larger and receive more particles; no emitter is placed around the fuselage. The real animated glTF wing bounds were checked in Node.
 - Changed all dust to the terrain's shared base sand color instead of the previous pale tint.
 - Restored the previous ornithopter dive handling after review. Shift release and the five-second recovery ramp remain unchanged; the W + Shift restriction and immediate W-release momentum cancellation were reverted.
-- Changed the sandworm's return into the ground to a cubic ease-out while preserving the established attack and cleanup timings.
+- Changed the sandworm's return into the ground to a cubic ease-out; the follow-up below doubles its duration while preserving the established 14.2-second attack and audio timelines.
 - **[tested]** Full `npm test`: 90 passed, 0 failed. Focused ornithopter/soundscape tests: 26 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review, shader compilation, and listening review of the new WAV; no browser is installed in this environment.
+
+### Sandworm return, gain, and clipping-dust follow-up — 2027-01-01
+
+- Doubled the return's cubic ease-out duration from 0.9 to 1.8 animation seconds (3.6 real-time seconds). The visible worm now disappears at 13.0 seconds; the established 14.2-second eruption playback and attack duration are unchanged.
+- Increased `sandworm_burst.wav` to 4× gain while retaining inverse-distance attenuation.
+- Expanded the initial central dust to the complete body footprint and added bounded ring/interior emissions while the body intersects the terrain during rise and return. Emissions stop after the body is underground or the worm disappears.
+- **[tested]** Full `npm test`: 91 passed, 0 failed. Focused worm/soundscape tests: 11 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review and audio listening review; no browser is installed in this environment.
 
 ## Verification notes
 

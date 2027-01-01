@@ -10,7 +10,7 @@ export const SOUND_EFFECT_URLS = Object.freeze({
 // allowed above unity so their requested louder mixes are not silently clamped.
 export const FOOTSTEP_GAIN = 0.75 * 0.5;
 export const ERUPTION_GAIN = 1.5;
-export const BURST_GAIN = 3;
+export const BURST_GAIN = 4;
 export const WIND_FADE_DURATION = 2;
 const ERUPTION_REFERENCE_DISTANCE = 40;
 
