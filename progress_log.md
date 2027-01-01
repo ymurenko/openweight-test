@@ -43,7 +43,7 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 ### M4 — Ground-level sand movement and impact detailing
 
-**Status: Not started — unblocked by M3 completion and user verification**
+**Status: Implemented — awaiting browser visual review**
 
 Terrain shape
 
@@ -63,10 +63,18 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 
 ### M5 — Visual verification and polish
 
-**Status: Blocked — waiting for M4**
+**Status: Pending — M4 implemented; browser review required**
 
 - Review the complete experience in a browser when one is available.
 - Tune composition, scale, materials, and performance based on observed results.
+
+### M4 implementation — 2026-12-31
+
+- Replaced the repeating low ridges with a continuous warped dune field: large asymmetric profiles, sharp crests, curved/merging crest lines, and one global wind direction.
+- Moved fine ripples to a wind-aligned normal map with a world-normal shader mask that smooths steep downwind slip faces. Rocks now search for low-slope sites and are partly buried.
+- Aligned a low sun and sky, desaturated the sand palette, added exponential warm haze, and added three progressively paler mountain layers.
+- **[tested]** Full `npm test`: 81 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed. Terrain mesh/collision alignment and distant-mesh seam tests pass.
+- **[not tested]** Browser/WebGL visual review, shader compilation, and final composition/performance tuning; no browser is installed in this environment.
 
 ## Verification notes
 

@@ -6,12 +6,14 @@ import {
   createDistantTerrain,
   createRockGeometry,
   createTerrain,
+  duneFieldHeightAt,
   distantDuneHeightAt,
   harvesterDuneHeightAt,
   heightAt,
   PLAY_AREA,
   seededRandom,
   windDuneProfile,
+  WIND_DIRECTION,
   WORLD_SIZE,
 } from '../src/terrain.js';
 import { HARVESTER_SITE } from '../src/sites.js';
@@ -139,6 +141,44 @@ test('dune profile has a long windward rise and a short lee face', () => {
   assert.equal(windDuneProfile(1), 0);
   assert.ok(windDuneProfile(0.54) > windDuneProfile(0.9));
   assert.equal(windDuneProfile(-0.25), windDuneProfile(0.75));
+});
+
+test('M4 dunes have large asymmetric slopes under one prevailing wind', () => {
+  const slopes = [];
+  let maximum = 0;
+  for (let z = -600; z <= 600; z += 40) {
+    for (let x = -600; x <= 600; x += 40) {
+      maximum = Math.max(maximum, duneFieldHeightAt(x, z));
+      const step = 0.5;
+      const slope = (duneFieldHeightAt(
+        x + WIND_DIRECTION.x * step,
+        z + WIND_DIRECTION.z * step,
+      ) - duneFieldHeightAt(
+        x - WIND_DIRECTION.x * step,
+        z - WIND_DIRECTION.z * step,
+      )) / (step * 2);
+      slopes.push(slope);
+    }
+  }
+  assert.ok(maximum > 20 && maximum < 55, `expected large dunes, got ${maximum}`);
+  assert.ok(slopes.some((slope) => slope > 0.12 && slope < 0.35),
+    'expected gentle windward slopes');
+  assert.ok(slopes.some((slope) => slope < -0.45),
+    'expected steep downwind slip faces');
+  assert.deepEqual({ ...WIND_DIRECTION }, { x: 0.8, z: 0.6 });
+});
+
+test('near terrain uses a slope-masked ripple normal map when supplied', () => {
+  const normalMap = new THREE.Texture();
+  const terrain = createTerrain({ normalMap });
+  try {
+    assert.equal(terrain.material.normalMap, normalMap);
+    assert.equal(typeof terrain.material.onBeforeCompile, 'function');
+    assert.ok(terrain.material.normalScale.x > 0);
+  } finally {
+    terrain.geometry.dispose();
+    terrain.material.dispose();
+  }
 });
 
 test('near terrain has enough resolution for colored dune detail', () => {

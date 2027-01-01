@@ -82,6 +82,32 @@ function addRockMeshSet(parent, transforms, geometries, material, name) {
   return set;
 }
 
+function terrainSlopeAt(x, z) {
+  const sample = 2.5;
+  const dx = (heightAt(x + sample, z) - heightAt(x - sample, z)) / (sample * 2);
+  const dz = (heightAt(x, z + sample) - heightAt(x, z - sample)) / (sample * 2);
+  return Math.hypot(dx, dz);
+}
+
+// M4 keeps rocks in inter-dune flats rather than on crests or avalanche faces.
+// Search deterministically around the original composed site before falling
+// back to the closest candidate, preserving the established rock counts.
+function findFlatSite(x, z, random, spread = 24) {
+  let fallback = { x, z, slope: terrainSlopeAt(x, z) };
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const angle = random() * TAU;
+    const distance = attempt === 0 ? 0 : Math.sqrt(random()) * spread;
+    const candidate = {
+      x: x + Math.cos(angle) * distance,
+      z: z + Math.sin(angle) * distance,
+    };
+    candidate.slope = terrainSlopeAt(candidate.x, candidate.z);
+    if (candidate.slope < fallback.slope) fallback = candidate;
+    if (candidate.slope < 0.18) return candidate;
+  }
+  return fallback;
+}
+
 function addClusteredRocks(group, geometries, material, colliders) {
   const random = seededRandom(2201);
   const centers = [
@@ -104,7 +130,8 @@ function addClusteredRocks(group, geometries, material, colliders) {
       const scaleY = scale * (0.55 + random() * 0.65);
       const scaleZ = scale * (0.75 + random() * 0.45);
       const variant = (clusterIndex + index) % geometries.length;
-      dummy.position.set(x, heightAt(x, z) + scaleY * 0.28, z);
+      const site = findFlatSite(x, z, random, 28);
+      dummy.position.set(site.x, heightAt(site.x, site.z) + scaleY * 0.12, site.z);
       dummy.scale.set(scale, scaleY, scaleZ);
       dummy.rotation.set(random() * 1.4, random() * TAU, random() * 1.4);
       dummy.updateMatrix();
@@ -136,7 +163,8 @@ function addBuriedRocks(group, geometries, material, colliders) {
     const scale = 1.1 + random() * 3.2;
     const scaleY = scale * (0.25 + random() * 0.3);
     const variant = index % geometries.length;
-    dummy.position.set(x, heightAt(x, z) - scaleY * 0.42, z);
+    const site = findFlatSite(x, z, random, 16);
+    dummy.position.set(site.x, heightAt(site.x, site.z) - scaleY * 0.42, site.z);
     dummy.scale.set(scale, scaleY, scale * (0.8 + random() * 0.5));
     dummy.rotation.set(random() * 0.5, random() * TAU, random() * 0.5);
     dummy.updateMatrix();
@@ -157,7 +185,8 @@ function addLandmarks(group, geometry, material, colliders) {
     const scaleX = 2.2 + random() * 1.2;
     const scaleY = 7 + random() * 3;
     const scaleZ = 1.8 + random() * 1.1;
-    dummy.position.set(site.x, heightAt(site.x, site.z) + scaleY * 0.72, site.z);
+    const flatSite = findFlatSite(site.x, site.z, random, 12);
+    dummy.position.set(flatSite.x, heightAt(flatSite.x, flatSite.z) + scaleY * 0.72, flatSite.z);
     dummy.scale.set(scaleX, scaleY, scaleZ);
     dummy.rotation.set(0, random() * TAU, (random() - 0.5) * 0.18);
     dummy.updateMatrix();

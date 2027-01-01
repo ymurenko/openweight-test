@@ -4,7 +4,7 @@ import Stats from 'stats.js';
 import { createPostProcessing } from './post-processing.js';
 import { createEnvironment } from './environment.js';
 import { createCrashedHarvester, loadHarvesterModel } from './harvester.js';
-import { createMountainRange } from './mountains.js';
+import { createMountainLayers } from './mountains.js';
 import {
   flightControlsFromKeys,
   loadOrnithopterModel,
@@ -39,6 +39,7 @@ import {
   heightAt,
   PLAY_AREA,
   seededRandom,
+  WIND_DIRECTION,
 } from './terrain.js';
 import { createSandTexture } from './textures.js';
 import {
@@ -136,22 +137,25 @@ let cpuFrameTotal = 0;
 let cpuFrameCount = 0;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xd18a5c);
-scene.fog = new THREE.Fog(0xd18a5c, 180, 1800);
+scene.background = new THREE.Color(0xd8c3a5);
+scene.fog = new THREE.FogExp2(0xd8c3a5, 0.00042);
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 2500);
 camera.rotation.order = 'YXZ';
 
-scene.add(new THREE.HemisphereLight(0xffd2a1, 0x4b2c2a, 1.9));
-const sunLight = new THREE.DirectionalLight(0xffc17d, 3.5);
-sunLight.position.set(-45, 70, 25);
+// The sun is upwind and low, so gentle windward faces catch light while the
+// downwind slip faces fall into cooler shadow. Keep the sky and light aligned.
+const SUN_OFFSET = new THREE.Vector3(-WIND_DIRECTION.x * 180, 65, -WIND_DIRECTION.z * 180);
+scene.add(new THREE.HemisphereLight(0xcbd5e2, 0x6b5140, 1.25));
+const sunLight = new THREE.DirectionalLight(0xffd6a0, 3.0);
+sunLight.position.copy(SUN_OFFSET);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
-sunLight.shadow.camera.left = -65;
-sunLight.shadow.camera.right = 65;
-sunLight.shadow.camera.top = 65;
-sunLight.shadow.camera.bottom = -65;
+sunLight.shadow.camera.left = -90;
+sunLight.shadow.camera.right = 90;
+sunLight.shadow.camera.top = 90;
+sunLight.shadow.camera.bottom = -90;
 sunLight.shadow.camera.near = 1;
-sunLight.shadow.camera.far = 180;
+sunLight.shadow.camera.far = 350;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
@@ -160,19 +164,19 @@ function createSkybox() {
   const sky = new Sky();
   sky.scale.setScalar(10000);
   sky.frustumCulled = false;
-  const sunDirection = new THREE.Vector3(-115, 75, -220).normalize();
+  const sunDirection = SUN_OFFSET.clone().normalize();
   const uniforms = sky.material.uniforms;
-  uniforms.turbidity.value = 5;
-  uniforms.rayleigh.value = 2.2;
-  uniforms.mieCoefficient.value = 0.005;
-  uniforms.mieDirectionalG.value = 0.8;
+  uniforms.turbidity.value = 4;
+  uniforms.rayleigh.value = 1.4;
+  uniforms.mieCoefficient.value = 0.008;
+  uniforms.mieDirectionalG.value = 0.86;
   uniforms.sunPosition.value.copy(sunDirection);
   scene.add(sky);
 }
 
 createSkybox();
 scene.add(createDistantTerrain());
-scene.add(createMountainRange());
+scene.add(createMountainLayers());
 scene.add(createTerrain(createSandTexture()));
 const environment = createEnvironment();
 scene.add(environment);
@@ -755,7 +759,7 @@ function updateAmbient(dt) {
 
   const focus = debug.freeFlight ? debugCameraPosition : player.position;
   sandField.position.set(focus.x, heightAt(focus.x, focus.z) - 1.7, focus.z);
-  sunLight.position.set(focus.x - 45, focus.y + 70, focus.z + 25);
+  sunLight.position.set(focus.x + SUN_OFFSET.x, focus.y + SUN_OFFSET.y, focus.z + SUN_OFFSET.z);
   sunLight.target.position.set(focus.x, focus.y, focus.z);
   sunLight.target.updateMatrixWorld();
 

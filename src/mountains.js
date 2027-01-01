@@ -40,7 +40,7 @@ function mountainHeightAt(x, z) {
   return -10 + envelope * endTaper * massif * 0.75;
 }
 
-export function createMountainRange() {
+export function createMountainRange({ layer = 0 } = {}) {
   const geometry = new THREE.PlaneGeometry(
     MOUNTAIN_RANGE.width,
     MOUNTAIN_RANGE.depth,
@@ -51,10 +51,11 @@ export function createMountainRange() {
   geometry.translate(0, 0, MOUNTAIN_RANGE.centerZ);
   const positions = geometry.attributes.position;
   const colors = [];
-  const lowSand = new THREE.Color(0xa66b49);
-  const rock = new THREE.Color(0x9b5942);
-  const highRock = new THREE.Color(0xd18a5c);
-  const shadow = new THREE.Color(0x65404a);
+  const lowSand = new THREE.Color(0xb29a78);
+  const rock = new THREE.Color(0x8f7965);
+  const highRock = new THREE.Color(0xd2b98f);
+  const shadow = new THREE.Color(0x655d59);
+  const haze = new THREE.Color(0xd8c3a5);
   const color = new THREE.Color();
 
   for (let index = 0; index < positions.count; index += 1) {
@@ -73,12 +74,19 @@ export function createMountainRange() {
     color.copy(lowSand).lerp(rock, THREE.MathUtils.smoothstep(elevation, 0.08, 0.42));
     color.lerp(highRock, THREE.MathUtils.clamp(elevation * 0.72, 0, 0.72));
     color.lerp(shadow, THREE.MathUtils.clamp(slope * 0.9, 0, 0.42));
+    color.lerp(haze, layer * 0.28);
     colors[index * 3] = color.r;
     colors[index * 3 + 1] = color.g;
     colors[index * 3 + 2] = color.b;
   }
 
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  if (layer > 0) {
+    // Rear ridges are taller and wider so they remain visible above the front
+    // silhouette, then fade toward the warm atmospheric color.
+    geometry.scale(1 + layer * 0.18, 1 + layer * 0.22, 1);
+    geometry.translate(layer % 2 === 0 ? 120 : -120, 0, -layer * 280);
+  }
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   const material = new THREE.MeshStandardMaterial({
@@ -88,8 +96,17 @@ export function createMountainRange() {
     flatShading: true,
   });
   const mountains = new THREE.Mesh(geometry, material);
-  mountains.name = 'northern-desert-mountain-range';
+  mountains.name = layer === 0
+    ? 'northern-desert-mountain-range'
+    : `distant-mountain-range-${layer}`;
   mountains.castShadow = false;
   mountains.receiveShadow = false;
   return mountains;
+}
+
+export function createMountainLayers() {
+  const group = new THREE.Group();
+  group.name = 'layered-mountain-horizons';
+  for (let layer = 0; layer < 3; layer += 1) group.add(createMountainRange({ layer }));
+  return group;
 }

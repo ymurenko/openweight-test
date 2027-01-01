@@ -13,6 +13,11 @@ let terrainHeightGrid = null;
 const duneNoise = createNoise2D(seededRandom(1184));
 const detailNoise = createNoise2D(seededRandom(991));
 
+// All near-field dunes and their ripple normals share this prevailing wind.
+// The windward slope rises along +WIND_DIRECTION; the slip face looks downwind.
+export const WIND_DIRECTION = Object.freeze({ x: 0.8, z: 0.6 });
+const DEGREE = Math.PI / 180;
+
 // Broad, low ridges give the non-mountain horizon a different silhouette.
 // Length and width are half-extents; angle rotates the ridge in the XZ plane.
 const DISTANT_DUNES = [
@@ -61,7 +66,8 @@ function valueNoise(x, y) {
   return top * (1 - yFraction) + bottom * yFraction;
 }
 
-// A smooth, asymmetric profile: a long windward rise and a short lee face.
+// A smooth, asymmetric profile is retained for the distant decorative ridges.
+// The playable field below uses a piecewise profile with a real crest crease.
 export function windDuneProfile(phase) {
   const cycle = phase - Math.floor(phase);
   const windwardEnd = 0.72;
@@ -97,26 +103,44 @@ export function harvesterDuneHeightAt(x, z) {
   return height * along * across * across;
 }
 
+// A continuous, warped dune field replaces the old repeating low ridges.
+// Broad noise bends crests into crescents and merges while preserving one wind.
+export function duneFieldHeightAt(x, z) {
+  const along = x * WIND_DIRECTION.x + z * WIND_DIRECTION.z;
+  const across = -x * WIND_DIRECTION.z + z * WIND_DIRECTION.x;
+  // Warp the crest coordinate at several scales. This bends and occasionally
+  // merges crests without changing the single prevailing wind direction.
+  const warp = duneNoise(x * 0.002, z * 0.002) * 35
+    + duneNoise(x * 0.006 + 17, z * 0.006 - 11) * 12
+    + Math.sin(across * 0.009 + duneNoise(x * 0.0015, z * 0.0015) * 3) * 65
+    + Math.cos(along * 0.004 - across * 0.003) * 20;
+  const amplitudeNoise = duneNoise(x * 0.0015 - 19, z * 0.0015 + 37) * 0.5 + 0.5;
+  const flatNoise = duneNoise(x * 0.001 + 51, z * 0.001 - 23) * 0.5 + 0.5;
+  const amplitude = 8 + amplitudeNoise * 32 + flatNoise * 6;
+  const wavelength = 240;
+  const leeLength = amplitude / Math.tan(33 * DEGREE);
+  const phase = (along + warp) / wavelength + across * 0.0004;
+  const cycle = phase - Math.floor(phase);
+  const windwardEnd = THREE.MathUtils.clamp(1 - leeLength / wavelength, 0.68, 0.82);
+  let profile;
+  if (cycle < windwardEnd) {
+    // A gently convex windward rise with a non-zero derivative at the crest.
+    profile = (cycle / windwardEnd) ** 1.12;
+  } else {
+    // The linear lee face meets the rise at a knife-edge angle of repose.
+    profile = 1 - (cycle - windwardEnd) / (1 - windwardEnd);
+  }
+  return amplitude * profile;
+}
+
 // The raw height function is sampled at the terrain mesh vertices.
 function rawHeightAt(x, z) {
-  // Wind travels along (0.8, 0.6); across is perpendicular to it.
-  const along = x * 0.8 + z * 0.6;
-  const across = -x * 0.6 + z * 0.8;
-  const warp = duneNoise(x * 0.008, z * 0.008) * 18
-    + duneNoise(x * 0.026 + 17, z * 0.026 - 11) * 4;
-  const primaryPhase = (along + warp) * 0.034 + across * 0.0015;
-  const primaryAmplitude = 4.4 + duneNoise(x * 0.011 - 9, z * 0.011 + 23) * 1.3;
-  const primary = windDuneProfile(primaryPhase) * primaryAmplitude;
-  const secondaryPhase = (along * 0.57 - across * 0.82 + warp * 0.35) * 0.071;
-  const secondary = windDuneProfile(secondaryPhase) * 0.72;
-  const broadDunes = Math.sin(x * 0.009) * 1.4
-    + Math.cos(z * 0.011) * 1.6
-    + Math.sin((x + z) * 0.021) * 0.65;
-  const smallDunes = Math.sin(along * 0.11 + Math.sin(across * 0.035) * 2) * 0.22
-    + Math.cos(across * 0.13 + x * 0.025) * 0.16;
-  const surfaceDetail = detailNoise(x * 0.22, z * 0.22) * 0.08;
-  return primary + secondary + broadDunes + smallDunes + surfaceDetail
-    + (valueNoise(x * 0.045, z * 0.045) - 0.5) * 0.35
+  const base = 1.1
+    + duneNoise(x * 0.004, z * 0.004) * 1.5
+    + duneNoise(x * 0.017 + 7, z * 0.017 - 9) * 0.25
+    + (valueNoise(x * 0.045, z * 0.045) - 0.5) * 0.2
+    + detailNoise(x * 0.04, z * 0.04) * 0.08;
+  return base + duneFieldHeightAt(x, z)
     - arroyoDepthAt(x, z) + harvesterDuneHeightAt(x, z);
 }
 
@@ -170,27 +194,29 @@ export function heightAt(x, z) {
 }
 
 export function createTerrain(textures = {}) {
-  // Extra near-field resolution keeps the slip faces and small dunes readable.
+  // Extra near-field resolution keeps the large dunes and slip faces readable.
   const geometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS);
   geometry.rotateX(-Math.PI / 2);
   const positions = geometry.attributes.position;
 
+  // Sample the same cached grid used by gameplay. Besides avoiding duplicate
+  // work, this guarantees that the visible triangles and heightAt() agree.
   for (let index = 0; index < positions.count; index += 1) {
-    positions.setY(index, rawHeightAt(positions.getX(index), positions.getZ(index)));
+    positions.setY(index, heightAt(positions.getX(index), positions.getZ(index)));
   }
   geometry.computeVertexNormals();
 
   const colors = [];
-  const lowSand = new THREE.Color(0xa86c45);
-  const highSand = new THREE.Color(0xe8b27c);
-  const troughSand = new THREE.Color(0x8f5538);
+  const lowSand = new THREE.Color(0xb29a78);
+  const highSand = new THREE.Color(0xe2cda6);
+  const troughSand = new THREE.Color(0x8b7965);
   const color = new THREE.Color();
   const normals = geometry.attributes.normal;
   for (let index = 0; index < positions.count; index += 1) {
     const height = positions.getY(index);
     const slope = 1 - normals.getY(index);
-    color.copy(lowSand).lerp(highSand, THREE.MathUtils.clamp((height + 5) / 18, 0, 1));
-    color.lerp(troughSand, THREE.MathUtils.clamp(slope * 0.65, 0, 0.28));
+    color.copy(lowSand).lerp(highSand, THREE.MathUtils.clamp((height + 4) / 35, 0, 1));
+    color.lerp(troughSand, THREE.MathUtils.clamp(slope * 1.8, 0, 0.35));
     colors.push(color.r, color.g, color.b);
   }
 
@@ -198,11 +224,32 @@ export function createTerrain(textures = {}) {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: textures.map ?? null,
-    bumpMap: textures.bumpMap ?? null,
-    bumpScale: 0.2,
+    normalMap: textures.normalMap ?? null,
+    normalScale: new THREE.Vector2(0.55, 0.55),
     roughness: 0.98,
     metalness: 0,
   });
+  if (textures.normalMap) {
+    // The normal map is view-space after Three.js applies its tangent frame.
+    // Pass a world normal as well so only downwind, steep slip faces lose the
+    // ripple perturbation; windward faces and flats keep their fine detail.
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSandWorldNormal;')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSandWorldNormal = normalize(mat3(modelMatrix) * objectNormal);');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSandWorldNormal;')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+#ifdef USE_NORMALMAP_TANGENTSPACE
+  vec3 sandWorldNormal = normalize(vSandWorldNormal);
+  float sandLeeFacing = dot(sandWorldNormal.xz, vec2(0.8, 0.6));
+  float sandSteep = smoothstep(0.12, 0.30, 1.0 - abs(sandWorldNormal.y));
+  float sandRippleMask = 1.0 - smoothstep(0.05, 0.35, sandLeeFacing) * sandSteep;
+  normal = normalize(mix(normal, nonPerturbedNormal, 1.0 - sandRippleMask));
+#endif`);
+    };
+    material.customProgramCacheKey = () => 'arrakis-sand-ripples-v1';
+  }
   const terrain = new THREE.Mesh(geometry, material);
   terrain.receiveShadow = true;
   return terrain;
@@ -232,18 +279,18 @@ export function createDistantTerrain() {
   const positions = [];
   const colors = [];
   const indices = [];
-  const low = new THREE.Color(0x8e5944);
-  const high = new THREE.Color(0xd18a5c);
+  const low = new THREE.Color(0xa28b70);
+  const high = new THREE.Color(0xd9c29c);
 
   for (const z of uniqueCoordinates) {
     for (const x of uniqueCoordinates) {
       const edgeDistance = Math.max(Math.abs(x), Math.abs(z)) - innerHalf;
       const blend = THREE.MathUtils.smoothstep(edgeDistance, 0, 390);
-      const farPhase = (x * 0.8 + z * 0.6) * 0.009
-        + duneNoise(x * 0.004, z * 0.004) * 2.5;
-      const farDunes = windDuneProfile(farPhase) * 22;
-      const farHeight = farDunes + distantDuneHeightAt(x, z) + Math.sin(x * 0.008) * 5
-        + Math.cos(z * 0.01) * 6 + duneNoise(x * 0.006, z * 0.006) * 5 + 4;
+      // Use the same large-dune field beyond the playable mesh. The distant
+      // landmarks add only a broad horizon silhouette, not a second ripple pattern.
+      const farHeight = rawHeightAt(x, z) + distantDuneHeightAt(x, z)
+        + Math.sin(x * 0.008) * 3 + Math.cos(z * 0.01) * 3
+        + duneNoise(x * 0.006, z * 0.006) * 3;
       const height = THREE.MathUtils.lerp(heightAt(x, z), farHeight, blend);
       positions.push(x, height, z);
       const color = low.clone().lerp(high, THREE.MathUtils.clamp((height + 15) / 45, 0, 1));

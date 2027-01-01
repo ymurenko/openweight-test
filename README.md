@@ -1,6 +1,12 @@
 # Arrakis — Desert Walk
 
-A Three.js desert game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, jump, fly, and evade telegraphed sandworm attacks. The scene includes an atmospheric sky shader, wind-shaped simplex dunes, carved arroyos, varied angular rock clusters and natural landmarks, a crashed spice harvester, a flyable animated ornithopter, procedural sand and rock textures, animated wind-blown sand, textured glTF sandworm pop-ups with dust, physics-driven debris, and cinematic post-processing. Terrain, rocks, the harvester hull, and the ornithopter fuselage and animated wing boxes support collision and landing. Rock side collision and landing use transformed triangles rather than rectangular bounds, avoiding invisible corners and floating landing areas. The detailed playable terrain is 1560×1560 units with movement clamped to ±660; the distant terrain begins at ±780, surrounds the detailed mesh without overlapping it, and shares its detailed edge vertices so the visible sand and collision surface stay aligned. Broad, low, smooth dune ridges extend the horizon beyond the playable area. A half-height procedural desert mountain range rises beyond the expanded terrain to the north, tapering at both ends with varied peaks and warm rock colors in atmospheric haze.
+A Three.js desert game set among an expanded procedural Arrakis landscape. Walk, sprint, look around, jump, fly, and evade telegraphed sandworm attacks. The scene includes an atmospheric sky shader, large asymmetric wind-shaped dunes with sharp curved crests, carved arroyos, varied angular rock clusters and natural landmarks, a crashed spice harvester, a flyable animated ornithopter, procedural sand and rock textures, animated wind-blown sand, textured glTF sandworm pop-ups with dust, physics-driven debris, and cinematic post-processing. Terrain, rocks, the harvester hull, and the ornithopter fuselage and animated wing boxes support collision and landing. Rock side collision and landing use transformed triangles rather than rectangular bounds, avoiding invisible corners and floating landing areas. The detailed playable terrain is 1560×1560 units with movement clamped to ±660; the distant terrain begins at ±780, surrounds the detailed mesh without overlapping it, and shares its detailed edge vertices so the visible sand and collision surface stay aligned. The same large-dune field extends the horizon beyond the playable area. Three layered procedural mountain ridges rise beyond the expanded terrain to the north, becoming paler with distance in warm atmospheric haze.
+
+### M4 terrain and atmosphere
+
+The playable dune field uses one prevailing wind `(0.8, 0.6)`. Broad domain warping bends crests into sinuous crescents and merges, while a fixed roughly 240-unit spacing and varying height produce dunes up to about 50 units tall. Each profile has a gentle convex windward rise and a short linear slip face near 33°, meeting at a sharp crest rather than a rounded sine-wave ridge. Fine ripples are a tiling normal map, not terrain geometry; a world-normal shader mask removes them from steep downwind slip faces while retaining them on windward slopes and flats. Rocks search nearby low-slope sites and are partly buried in inter-dune flats.
+
+The sun is aligned with the sky and wind at approximately 20° elevation, with warm direct light and cooler fill for shadowed slip faces. Sand uses a pale tan/beige palette. Exponential warm haze and three mountain layers provide distance grading and layered silhouettes.
 
 ## Run
 
@@ -59,15 +65,15 @@ This work is based on "Atreides ornithopter from Dune" (https://sketchfab.com/3d
 - `src/debug.js` — free-flight movement, coordinate formatting, clean canvas downloads, and collision wireframes
 - `src/post-processing.js` — advanced cinematic effects and tone mapping
 - `src/physics.js` — pooled Cannon-es impact debris
-- `src/terrain.js` — deterministic simplex-noise dunes, arroyos, the local harvester dune, mesh-aligned height sampling, the threefold-expanded playable world, broad distant dune ridges, a surrounding distant-terrain ring, and rock geometry
-- `src/mountains.js` — deterministic northern desert mountain range with ridged peaks and vertex-colored rock
-- `src/environment.js` — deterministic instanced boulders, slabs, shards, buried rocks, natural landmarks, and triangle-backed collision geometry
+- `src/terrain.js` — deterministic large asymmetric dune field, sharp curved crests, arroyos, the local harvester dune, mesh-aligned height sampling, the threefold-expanded playable world, distant terrain, and rock geometry
+- `src/mountains.js` — three deterministic northern mountain layers with ridged peaks and distance-hazed vertex colors
+- `src/environment.js` — deterministic instanced boulders, slabs, shards, flat-site buried rocks, natural landmarks, and triangle-backed collision geometry
 - `src/sites.js` — shared landmark placement constants
 - `src/harvester.js` — local glTF loading, normalization, crashed-landmark placement, and lightweight oriented-hull collision
 - `src/ornithopter.js` — local skinned glTF loading, five-stage animation state, motion-responsive three-pass flight animation, fixed-rate flight audio, fuselage-hull collision, fly-by-wire flight, and third-person vehicle support
 - `src/ornithopter-audio.js` — exclusive Web Audio playback for the supplied startup, flight, and landing WAV clips
 - `src/soundscape.js` — independent wind, footstep, and distance-attenuated sandworm-eruption playback
-- `src/textures.js` — generated simplex-noise sand and rock textures
+- `src/textures.js` — generated simplex-noise sand/rock textures and wind-aligned ripple normal maps
 - `src/worm.js` — glTF loading/normalization, warning markers, sandworm pop-ups, and dust animation
 - `assets/sandworm/` — reviewed local glTF, geometry buffer, textures, and CC-BY-4.0 license notice
 - `assets/spice-harvester/` — reviewed compact harvester glTF, geometry buffer, base-color textures, and CC-BY-4.0 license notice

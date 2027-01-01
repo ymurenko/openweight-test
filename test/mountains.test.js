@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createMountainRange, MOUNTAIN_RANGE } from '../src/mountains.js';
+import { createMountainLayers, createMountainRange, MOUNTAIN_RANGE } from '../src/mountains.js';
 import { heightAt, PLAY_AREA } from '../src/terrain.js';
 
 function dispose(mountains) {
@@ -56,6 +56,23 @@ test('mountain range tapers at its ends and varies along its length', () => {
     assert.ok(Math.max(...peakHeights) - Math.min(...peakHeights) > 20);
   } finally {
     dispose(mountains);
+  }
+});
+
+test('M4 mountain horizons have three progressively hazier layers', () => {
+  const layers = createMountainLayers();
+  try {
+    assert.equal(layers.children.length, 3);
+    const colors = layers.children.map((mountain) => {
+      const color = mountain.geometry.attributes.color;
+      return [color.getX(0), color.getY(0), color.getZ(0)];
+    });
+    assert.notDeepEqual(colors[0], colors[1]);
+    assert.notDeepEqual(colors[1], colors[2]);
+    assert.ok(layers.children[2].geometry.boundingBox.min.z
+      < layers.children[0].geometry.boundingBox.min.z);
+  } finally {
+    for (const mountain of layers.children) dispose(mountain);
   }
 });
 
