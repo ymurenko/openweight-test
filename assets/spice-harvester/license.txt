@@ -1,0 +1,11 @@
+Model Information:
+* title:	DUNE – Spice Harvester
+* source:	https://sketchfab.com/3d-models/dune-spice-harvester-6ade4038b15e4f7f97ca9476f3b29973
+* author:	JamesDo (https://sketchfab.com/jamehieu)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "DUNE – Spice Harvester" (https://sketchfab.com/3d-models/dune-spice-harvester-6ade4038b15e4f7f97ca9476f3b29973) by JamesDo (https://sketchfab.com/jamehieu) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

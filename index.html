@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1b1512" />
+    <title>Arrakis — Desert Walk</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/node_modules/three/build/three.module.js",
+          "three/addons/": "/node_modules/three/examples/jsm/",
+          "postprocessing": "/node_modules/postprocessing/build/index.js",
+          "cannon-es": "/node_modules/cannon-es/dist/cannon-es.js",
+          "simplex-noise": "/node_modules/simplex-noise/dist/esm/simplex-noise.js",
+          "stats.js": "/node_modules/stats.js/src/Stats.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main id="game" aria-label="Arrakis desert game">
+      <canvas id="world"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+      <div id="damage-flash" aria-hidden="true"></div>
+      <div id="crosshair" aria-hidden="true"><span></span><span></span></div>
+
+      <section id="hud" class="hidden" aria-label="Game status">
+        <div class="hud-top">
+          <div class="brand">ARRAKIS <span>// DESERT WALK</span></div>
+          <div class="survival"><span id="attack-count">0</span> ATTACKS SURVIVED</div>
+        </div>
+        <div id="flight-data" class="hidden" aria-label="Ornithopter flight data">
+          <div><span>SPEED</span><strong id="flight-speed">0</strong><small>u/s</small></div>
+          <div><span>ALTITUDE</span><strong id="flight-altitude">0.0</strong><small>m AGL</small></div>
+        </div>
+        <div id="debug-coordinates" class="hidden" aria-label="Debug world coordinates">
+          <strong id="debug-position">X 0.00  Y 0.00  Z 0.00</strong>
+          <small id="debug-view">YAW 0.0°  PITCH 0.0°</small>
+        </div>
+        <div class="hud-bottom">
+          <div class="health-block">
+            <div class="label-row"><span>VITALS</span><span id="health-value">100</span></div>
+            <div class="meter"><div id="health-fill"></div></div>
+          </div>
+          <div class="ability-block">
+            <div class="key" id="ability-key">SPACE</div>
+            <div><strong id="jump-label">JUMP READY</strong><small id="ability-description">Jump onto rocks and cross the dunes</small></div>
+          </div>
+        </div>
+        <div id="threat" role="status" aria-live="polite"></div>
+        <div id="message" role="status" aria-live="polite"></div>
+      </section>
+
+      <section id="start-screen" class="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">A FIRST-PERSON DESERT EXPERIENCE</p>
+          <h1>ARRAKIS</h1>
+          <p class="subtitle">The sand remembers every step.</p>
+          <div class="rule"></div>
+          <p class="intro">Walk the dunes. Watch the ground.<br />When a worm surfaces, get clear.</p>
+          <button id="start-button" type="button">ENTER THE DESERT <span>→</span></button>
+          <div class="controls">
+            <div><kbd>W A S D</kbd><span>Walk</span></div>
+            <div><kbd>MOUSE</kbd><span>Look</span></div>
+            <div><kbd>SHIFT</kbd><span>Sprint</span></div>
+            <div><kbd>SPACE</kbd><span>Jump</span></div>
+          </div>
+          <p class="fine-print">E enters the ornithopter · Click to capture the mouse · Esc to release it</p>
+        </div>
+      </section>
+
+      <section id="pause-screen" class="overlay hidden">
+        <div class="overlay-card compact">
+          <p class="eyebrow">THE DESERT WAITS</p>
+          <h2>PAUSED</h2>
+          <p class="intro">Click below to return to the dunes.</p>
+          <fieldset class="debug-options">
+            <legend>DEBUG TOOLS</legend>
+            <label><input id="debug-free-flight" type="checkbox" /> <span>Free flight</span></label>
+            <small>WASD + mouse · Space up · Shift down</small>
+            <label><input id="debug-coordinates-toggle" type="checkbox" /> <span>World coordinates</span></label>
+            <label><input id="debug-collisions-toggle" type="checkbox" /> <span>Collision geometry</span></label>
+            <button id="screenshot-button" class="secondary-button" type="button">CAPTURE SCREENSHOT</button>
+            <p id="debug-status" role="status" aria-live="polite"></p>
+          </fieldset>
+          <button id="resume-button" type="button">CONTINUE <span>→</span></button>
+          <p class="fine-print">Esc releases the mouse at any time</p>
+        </div>
+      </section>
+
+      <div id="loading" class="loading">SHAPING THE DUNES…</div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

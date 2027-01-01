@@ -1,0 +1,11 @@
+Model Information:
+* title:	Dune Sandworm
+* source:	https://sketchfab.com/3d-models/dune-sandworm-9f214d9ec26044e6aae75ff105c83989
+* author:	solodovnykov (https://sketchfab.com/solodovnykov)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Dune Sandworm" (https://sketchfab.com/3d-models/dune-sandworm-9f214d9ec26044e6aae75ff105c83989) by solodovnykov (https://sketchfab.com/solodovnykov) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
