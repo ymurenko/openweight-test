@@ -33,6 +33,7 @@ function createSourceModel() {
     new THREE.BoxGeometry(4, 2, 2),
     new THREE.MeshStandardMaterial({
       name: 'MAIN.001', transparent: true, metalness: 0.83, roughness: 0.51,
+      map: new THREE.Texture(),
     }),
   );
   source.add(body);
@@ -190,6 +191,8 @@ test('ornithopter normalization creates five stages and a fuselage-only hull', (
     assert.equal(fuselageMaterial.depthWrite, true);
     assert.equal(fuselageMaterial.depthTest, true);
     assert.equal(fuselageMaterial.alphaTest, 0.5, 'texture cutouts remain supported');
+    assert.ok(fuselageMaterial.map, 'the fixture has a base-color texture to modulate the lift');
+    assert.equal(fuselageMaterial.emissiveMap, fuselageMaterial.map);
     const adjustedMaterials = new Set();
     vehicle.model.traverse((object) => {
       if (object.material) adjustedMaterials.add(object.material);
@@ -200,6 +203,8 @@ test('ornithopter normalization creates five stages and a fuselage-only hull', (
       assert.ok(material.roughness >= 0.78, 'aircraft highlights are softer');
       assert.ok(material.emissive.equals(material.color.clone().multiplyScalar(ORNITHOPTER_EMISSIVE_BOOST)),
         'a subtle albedo-matched emissive lift brightens shadowed panels');
+      assert.equal(material.emissiveMap, material.map,
+        'the lift is modulated by the base-color texture instead of washing panels white');
     }
   } finally {
     disposeObject(asset.model);
@@ -311,6 +316,41 @@ test('ornithopter starts flight after the startup clip ends naturally', () => {
     assert.equal(context.sources[0].stopped, false, 'startup is not cut off at the flight boundary');
   } finally {
     audio.stop();
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('ornithopter gradually levels pitch and roll throughout liftoff', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  const initialPitch = 0.18;
+  const initialRoll = -0.12;
+  try {
+    vehicle.enter();
+    vehicle.takeoffPitch = initialPitch;
+    vehicle.takeoffRoll = initialRoll;
+    vehicle.pitch = initialPitch;
+    vehicle.roll = initialRoll;
+    advance(vehicle, START_DURATION);
+    assert.equal(vehicle.mode, 'liftoff');
+    assert.equal(vehicle.pitch, initialPitch);
+    assert.equal(vehicle.roll, initialRoll);
+
+    vehicle.update(LIFTOFF_DURATION * 0.5);
+    assert.ok(Math.abs(vehicle.pitch - initialPitch * 0.5) < 1e-6);
+    assert.ok(Math.abs(vehicle.roll - initialRoll * 0.5) < 1e-6);
+    const earlierPitch = vehicle.pitch;
+    const earlierRoll = vehicle.roll;
+    vehicle.update(1);
+    assert.ok(Math.abs(vehicle.pitch) < Math.abs(earlierPitch));
+    assert.ok(Math.abs(vehicle.roll) < Math.abs(earlierRoll));
+
+    vehicle.update(LIFTOFF_DURATION);
+    assert.equal(vehicle.mode, 'flying');
+    assert.equal(vehicle.pitch, 0, 'the flight clip starts level');
+    assert.equal(vehicle.roll, 0, 'the flight clip starts level');
+  } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
   }
@@ -1017,6 +1057,7 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
       assert.ok(object.material.emissive.equals(
         object.material.color.clone().multiplyScalar(ORNITHOPTER_EMISSIVE_BOOST),
       ));
+      assert.equal(object.material.emissiveMap, object.material.map);
       if (object.material.name !== 'MAIN.001') return;
       assert.equal(object.material.transparent, false);
       assert.equal(object.material.depthWrite, true);

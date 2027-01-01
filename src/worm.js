@@ -68,8 +68,8 @@ function baseSandwormShakeIntensity(age, distance) {
 }
 
 export function sandwormShakeIntensity(age, distance) {
-  // The reviewed base curve remains unchanged; double its final camera amplitude.
-  return baseSandwormShakeIntensity(age, distance) * 2;
+  // Double the previous revision's amplitude while preserving its curve.
+  return baseSandwormShakeIntensity(age, distance) * 4;
 }
 
 function easeOut(value) {

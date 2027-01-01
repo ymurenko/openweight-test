@@ -812,9 +812,10 @@ export class OrnithopterVehicle {
           material.specularIntensity = Math.min(material.specularIntensity, 0.35);
         }
         if (material.emissive) {
-          // A subtle albedo-matched emissive lift brightens shadowed panels
-          // without lowering metalness or changing the source textures.
+          // Modulate the lift by the base-color texture. Without this map the
+          // emissive color is white and washes out all of the painted panels.
           material.emissive.copy(material.color).multiplyScalar(ORNITHOPTER_EMISSIVE_BOOST);
+          material.emissiveMap = material.map ?? null;
         }
         if (material.name === 'MAIN.001') {
           // Alpha blending lets dust show through the fuselage. Use opaque alpha
@@ -1673,8 +1674,11 @@ export class OrnithopterVehicle {
       this.elapsed += dt;
       const progress = clamp01(this.elapsed / LIFTOFF_DURATION);
       this.position.y = this.takeoffGround + TAKEOFF_ALTITUDE * smoothStep(progress);
-      this.pitch = this.takeoffPitch + Math.sin(progress * Math.PI) * 0.08;
-      this.roll = this.takeoffRoll;
+      // Level both axes throughout liftoff. The flight clip starts from a
+      // level aircraft, so there is no takeoff tilt left to snap out at handoff.
+      const leveling = smoothStep(progress);
+      this.pitch = THREE.MathUtils.lerp(this.takeoffPitch, 0, leveling);
+      this.roll = THREE.MathUtils.lerp(this.takeoffRoll, 0, leveling);
       this.syncTransform();
       this.updateCollider();
       this.resolveFlightCollisions(previousBounds, previousPosition);
@@ -1684,8 +1688,8 @@ export class OrnithopterVehicle {
       if (this.audio?.isPlaying('start')) return null;
       this.mode = 'flying';
       this.flightTime = 0;
-      this.pitch = this.takeoffPitch;
-      this.roll = this.takeoffRoll;
+      this.pitch = 0;
+      this.roll = 0;
       this.velocity.set(0, 1.5, 0);
       this.playAction('flying', THREE.LoopRepeat);
       this.audio?.play('flight', { loop: true, playbackRate: 1 });

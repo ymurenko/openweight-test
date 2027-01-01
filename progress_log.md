@@ -164,6 +164,14 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 - **[tested]** Full `npm test`: 97 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL review of particle removal and aircraft brightness, and audio listening review of footstep gain and sandworm shake feel; no browser is installed in this environment.
 
+### Sandworm shake, textured aircraft brightness, and level takeoff — 2027-01-01
+
+- Doubled the sandworm screen-shake amplitude again, making the final curve four times the original intensity while preserving its warning, peak, settling, fade-out, and distance attenuation.
+- Reviewed the new white-washed aircraft screenshot. The previous emissive lift used an untextured white emissive color; it is now modulated by each material's base-color map so painted panel detail remains visible. Metalness, roughness, specular settings, geometry, and source textures are unchanged.
+- Replaced the liftoff pitch bump and held takeoff tilt with smooth pitch/roll interpolation to level throughout the five-second liftoff phase. The flight transition now starts at zero pitch and roll, including when startup audio holds the final liftoff pose.
+- **[tested]** Full `npm test`: 98 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review of aircraft brightness and takeoff leveling, and audio/visual listening review of the stronger shake; no browser is installed in this environment.
+
 ## Verification notes
 
 ### M1 — 2026-12-29
