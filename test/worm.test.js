@@ -65,9 +65,11 @@ test('glTF sandworm and its strike area are 1.5 times the previous popup', () =>
 test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clones', () => {
   const scene = new THREE.Scene();
   const template = createTemplate();
-  const worm = new SandwormVisual(scene, new THREE.Vector3(0, 0, 0), template);
+  const bursts = [];
+  const dust = { burst: (...args) => bursts.push(args) };
+  const worm = new SandwormVisual(scene, new THREE.Vector3(0, 0, 0), template, dust);
   try {
-    assert.equal(scene.children.length, 3);
+    assert.equal(scene.children.length, 2);
     assert.equal(worm.ring.geometry.parameters.outerRadius, ATTACK_RADIUS);
     assert.equal(worm.disk.geometry.parameters.radius, ATTACK_RADIUS);
     assert.ok(worm.model.getObjectByProperty('isMesh', true));
@@ -84,17 +86,21 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
     worm.update(0);
     assert.equal(worm.warning.visible, true);
     assert.equal(worm.group.visible, false);
+    assert.equal(bursts.length, 0);
 
     worm.update(WARNING_DURATION + 0.5);
     assert.equal(worm.group.visible, true);
-    assert.equal(worm.dust.visible, true);
+    assert.equal(bursts.length, 1, 'the eruption emits one shared dust-cloud burst');
+    assert.equal(bursts[0][0], worm.target);
+    assert.equal(bursts[0][1].count, 72);
     const firstHeight = worm.group.position.y;
     const modelRotation = worm.model.rotation.clone();
 
     worm.update(WARNING_DURATION + 0.8);
     assert.notEqual(worm.group.position.y, firstHeight);
     assert.deepEqual(worm.model.rotation.toArray(), modelRotation.toArray(), 'the glTF mouth/model pose stays static');
-    assert.ok(Array.from(worm.dustGeometry.attributes.position.array).every(Number.isFinite));
+    assert.equal(bursts.length, 1, 'subsequent frames do not duplicate the eruption cloud');
+    assert.ok(bursts[0][0].toArray().every(Number.isFinite));
 
     worm.update(SANDWORM_DISAPPEARANCE_DURATION - 0.01);
     assert.equal(worm.group.visible, true);
@@ -103,7 +109,7 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
 
     worm.update(ATTACK_DURATION);
     assert.equal(worm.group.visible, false);
-    assert.equal(worm.dust.visible, false);
+    assert.equal(bursts.length, 1, 'cleanup does not emit another cloud');
   } finally {
     worm.dispose();
     disposeObject(template);

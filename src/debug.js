@@ -33,9 +33,16 @@ export function formatViewAngles(yaw, pitch) {
   return `YAW ${degrees(yaw)}°  PITCH ${degrees(pitch)}°`;
 }
 
-export function screenshotFilename(date = new Date()) {
+export function screenshotFilename(
+  date = new Date(),
+  position = { x: 0, y: 0, z: 0 },
+  yaw = 0,
+  pitch = 0,
+) {
   const timestamp = date.toISOString().replace(/[:.]/g, '-');
-  return `arrakis-${timestamp}.png`;
+  const coordinate = (value) => Number(value).toFixed(2);
+  const angle = (radians) => (radians * 180 / Math.PI).toFixed(1);
+  return `${timestamp}_X${coordinate(position.x)}_Y${coordinate(position.y)}_Z${coordinate(position.z)}_YAW${angle(yaw)}_PITCH${angle(pitch)}.png`;
 }
 
 // Capture immediately after the composer renders. The canvas contains only the
@@ -44,7 +51,11 @@ export function screenshotFilename(date = new Date()) {
 export function downloadCanvasScreenshot(canvas, {
   documentRef = globalThis.document,
   urlApi = globalThis.URL,
-  filename = screenshotFilename(),
+  date = new Date(),
+  position = { x: 0, y: 0, z: 0 },
+  yaw = 0,
+  pitch = 0,
+  filename = screenshotFilename(date, position, yaw, pitch),
 } = {}) {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {

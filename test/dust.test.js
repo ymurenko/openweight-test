@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createDustCloudTexture, DustSystem } from '../src/dust.js';
+
+test('procedural dust sprites have soft irregular alpha instead of hard dots', () => {
+  const texture = createDustCloudTexture(64);
+  try {
+    assert.equal(texture.image.width, 64);
+    assert.equal(texture.image.height, 64);
+    const alpha = texture.image.data;
+    let minimum = 255;
+    let maximum = 0;
+    let nonzero = 0;
+    for (let index = 3; index < alpha.length; index += 4) {
+      minimum = Math.min(minimum, alpha[index]);
+      maximum = Math.max(maximum, alpha[index]);
+      if (alpha[index] > 0) nonzero += 1;
+    }
+    assert.equal(minimum, 0, 'the sprite fades to transparent at its edges');
+    assert.ok(maximum > 180, 'the cloud has a dense core');
+    assert.ok(nonzero > 500 && nonzero < alpha.length / 4, 'the cloud is not a full square');
+    assert.ok(texture.isDataTexture);
+  } finally {
+    texture.dispose();
+  }
+});
+
+test('dust bursts expand, fade, respect terrain, and return to an empty pool', () => {
+  const scene = new THREE.Scene();
+  const dust = new DustSystem(scene, { capacity: 8, heightAt: () => 0 });
+  try {
+    dust.setViewportHeight(800);
+    assert.equal(dust.material.uniforms.uScale.value, 400);
+    dust.burst(new THREE.Vector3(0, 1, 0), {
+      count: 4, radius: 2, speed: 5, upward: 3, size: 2, growth: 8, lifetime: 1,
+    });
+    assert.equal(dust.activeCount, 4);
+    assert.equal(dust.points.visible, true);
+    const initialSize = dust.sizes[0];
+    dust.update(0.1);
+    assert.ok(dust.sizes[0] > initialSize, 'cloud puffs grow as they billow');
+    assert.ok(Array.from(dust.positions).every(Number.isFinite));
+    assert.ok(Array.from(dust.opacities).every((value) => value >= 0 && value <= 1));
+    assert.ok(dust.positions[1] >= 0.12, 'particles cannot sink through the ground');
+    dust.update(2);
+    assert.equal(dust.activeCount, 0);
+    assert.equal(dust.points.visible, false);
+  } finally {
+    dust.dispose();
+  }
+  assert.equal(scene.children.length, 0);
+});
+
+test('the shared dust pool stays bounded when emitters overlap', () => {
+  const scene = new THREE.Scene();
+  const dust = new DustSystem(scene, { capacity: 4, heightAt: () => 0 });
+  try {
+    dust.emit(new THREE.Vector3(), { count: 10, lifetime: 10 });
+    assert.equal(dust.activeCount, 4);
+    assert.equal(dust.particles.filter((particle) => particle.active).length, 4);
+    dust.clear();
+    assert.equal(dust.activeCount, 0);
+    assert.equal(dust.points.visible, false);
+  } finally {
+    dust.dispose();
+  }
+});

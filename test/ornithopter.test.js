@@ -12,6 +12,7 @@ import {
   normalizeOrnithopterModel,
   OrnithopterVehicle,
   ORNITHOPTER_LENGTH,
+  ORNITHOPTER_DUST_HEIGHT,
   START_DURATION,
   LIFTOFF_DURATION,
   MAX_LANDING_TILT,
@@ -946,5 +947,58 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
     else globalThis.ProgressEvent = previousProgressEvent;
     if (vehicle) disposeObject(vehicle.model);
     if (asset) disposeObject(asset.model);
+  }
+});
+
+test('ornithopter dust follows liftoff, touchdown, and low-altitude flight only', () => {
+  const asset = createAsset();
+  const emissions = [];
+  const dust = {
+    emit(position, options) {
+      emissions.push({ position: position.clone(), options });
+    },
+  };
+  const vehicle = createVehicle(asset, { dust });
+  try {
+    vehicle.altitudeAboveGround = () => 2;
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 2, 0);
+    vehicle.update(0.5);
+    assert.ok(emissions.length > 0, 'low flying emits rotor-wash clouds');
+    assert.ok(emissions[0].options.count > 0);
+    assert.equal(emissions[0].position.y, 0.2);
+
+    const lowEmissionCount = emissions.length;
+    vehicle.altitudeAboveGround = () => ORNITHOPTER_DUST_HEIGHT + 1;
+    vehicle.position.y = 100;
+    vehicle.update(0.5);
+    assert.equal(emissions.length, lowEmissionCount, 'high flight does not emit dust');
+
+    vehicle.mode = 'liftoff';
+    vehicle.takeoffGround = 0;
+    vehicle.takeoffPitch = 0;
+    vehicle.takeoffRoll = 0;
+    vehicle.elapsed = 0;
+    vehicle.update(0.5);
+    assert.ok(emissions.length > lowEmissionCount, 'liftoff emits throughout the animation');
+
+    const liftoffEmissionCount = emissions.length;
+    vehicle.mode = 'touchdown';
+    vehicle.landingFromY = 8;
+    vehicle.landingGround = 0;
+    vehicle.landingPitch = 0;
+    vehicle.landingRoll = 0;
+    vehicle.landingYaw = 0;
+    vehicle.elapsed = 0;
+    vehicle.update(0.5);
+    assert.ok(emissions.length > liftoffEmissionCount, 'touchdown emits throughout the animation');
+
+    const touchdownEmissionCount = emissions.length;
+    vehicle.mode = 'parked';
+    vehicle.update(0.5);
+    assert.equal(emissions.length, touchdownEmissionCount, 'a parked aircraft is quiet');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
   }
 });

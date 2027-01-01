@@ -23,6 +23,7 @@ import {
   updateFreeFlight,
 } from './debug.js';
 import { DebrisField } from './physics.js';
+import { DustSystem } from './dust.js';
 import {
   attackHasLineOfSight,
   attackHitsPlayer,
@@ -184,10 +185,13 @@ const rockColliders = environment.userData.rockColliders;
 const harvester = createCrashedHarvester(harvesterModel);
 scene.add(harvester.group);
 rockColliders.push(...harvester.colliders);
+const dust = new DustSystem(scene, { heightAt });
+dust.setViewportHeight(renderer.getDrawingBufferSize(new THREE.Vector2()).y);
 const ornithopter = new OrnithopterVehicle(ornithopterAsset, {
   heightAt,
   colliders: rockColliders,
   audio: ornithopterAudio,
+  dust,
 });
 scene.add(ornithopter.group);
 // The parked aircraft is solid to the walker, but is not added to the attack
@@ -371,6 +375,7 @@ function resetGame() {
   screenshotRequested = false;
   soundscape?.reset();
   debris.clear();
+  dust.clear();
   inOrnithopter = false;
   exitPending = false;
   ornithopterLookYaw = 0;
@@ -499,7 +504,7 @@ function tryJump() {
 
 function spawnAttack() {
   const target = player.position.clone();
-  const visual = new SandwormVisual(scene, target, sandwormModel);
+  const visual = new SandwormVisual(scene, target, sandwormModel, dust);
   attacks.push({ target, visual, age: 0, struck: false });
   soundscape?.playEruption({
     distance: horizontalDistance(player.position, target),
@@ -862,6 +867,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  dust.setViewportHeight(renderer.getDrawingBufferSize(new THREE.Vector2()).y);
   composer.setSize(window.innerWidth, window.innerHeight);
 });
 
@@ -880,14 +886,21 @@ function animate() {
     updatePlayer(dt);
     updateAttacks(dt);
     updateSoundscape(dt);
-    if (!debug.freeFlight) debris.update(dt);
+    if (!debug.freeFlight) {
+      debris.update(dt);
+      dust.update(dt);
+    }
   }
   updateAmbient(dt);
   updateDebugVisuals();
   composer.render();
   if (screenshotRequested) {
     screenshotRequested = false;
-    downloadCanvasScreenshot(canvas)
+    downloadCanvasScreenshot(canvas, {
+      position: camera.position,
+      yaw: camera.rotation.y,
+      pitch: camera.rotation.x,
+    })
       .then((filename) => { debugStatus.textContent = `SAVED ${filename}`; })
       .catch((error) => {
         console.error('Screenshot capture failed.', error);

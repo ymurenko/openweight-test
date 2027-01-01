@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { heightAt, seededRandom } from './terrain.js';
+import { heightAt } from './terrain.js';
 
 export const SANDWORM_ANIMATION_RATE = 0.5;
 const BASE_WARNING_DURATION = 3.2;
@@ -34,9 +34,7 @@ export const FULL_POP_UP_HEIGHT = 32 * POPUP_SCALE;
 export const POP_UP_HEIGHT = FULL_POP_UP_HEIGHT * 0.31;
 export const SANDWORM_MODEL_URL = '/assets/sandworm/scene.gltf';
 
-const DUST_COUNT = 180;
 const BODY_HEIGHT = 28 * POPUP_SCALE;
-const TAU = Math.PI * 2;
 
 function easeOut(value) {
   return 1 - (1 - value) ** 3;
@@ -94,9 +92,11 @@ function cloneModel(template) {
 }
 
 export class SandwormVisual {
-  constructor(scene, target, modelTemplate) {
+  constructor(scene, target, modelTemplate, dust = null) {
     if (!modelTemplate) throw new Error('A loaded sandworm model is required');
     this.scene = scene;
+    this.dust = dust;
+    this.dustEmitted = false;
     this.target = target.clone();
     this.target.y = heightAt(target.x, target.z);
     this.group = new THREE.Group();
@@ -159,51 +159,8 @@ export class SandwormVisual {
     this.mouthLight.position.y = BODY_HEIGHT + 0.8 * POPUP_SCALE;
     this.group.add(this.mouthLight);
 
-    this.dustPositions = new Float32Array(DUST_COUNT * 3);
-    this.dustVelocities = new Float32Array(DUST_COUNT * 3);
-    const random = seededRandom(619);
-    for (let index = 0; index < DUST_COUNT; index += 1) {
-      const angle = random() * TAU;
-      const speed = (3 + random() * 8) * POPUP_SCALE;
-      this.dustVelocities[index * 3] = Math.cos(angle) * speed;
-      this.dustVelocities[index * 3 + 1] = (3 + random() * 7) * POPUP_SCALE;
-      this.dustVelocities[index * 3 + 2] = Math.sin(angle) * speed;
-    }
-    this.dustGeometry = new THREE.BufferGeometry();
-    this.dustGeometry.setAttribute('position', new THREE.BufferAttribute(this.dustPositions, 3));
-    this.dust = new THREE.Points(this.dustGeometry, new THREE.PointsMaterial({
-      color: 0xe0a06a,
-      size: 0.7 * POPUP_SCALE,
-      transparent: true,
-      opacity: 0,
-      depthTest: true,
-      depthWrite: false,
-    }));
-    this.dust.position.copy(this.target);
-    this.dust.visible = false;
-
     this.group.position.set(this.target.x, this.target.y - FULL_POP_UP_HEIGHT, this.target.z);
-    scene.add(this.warning, this.group, this.dust);
-  }
-
-  updateDust(strikeAge) {
-    const positions = this.dustGeometry.attributes.position;
-    const time = Math.min(Math.max(0, strikeAge - 0.2), 2.8);
-    for (let index = 0; index < DUST_COUNT; index += 1) {
-      const offset = index * 3;
-      const velocityX = this.dustVelocities[offset];
-      const velocityY = this.dustVelocities[offset + 1];
-      const velocityZ = this.dustVelocities[offset + 2];
-      positions.setXYZ(
-        index,
-        velocityX * time,
-        Math.max(0, velocityY * time - 3.2 * POPUP_SCALE * time * time),
-        velocityZ * time,
-      );
-    }
-    positions.needsUpdate = true;
-    this.dust.visible = strikeAge >= 0.2 && strikeAge < 2.8;
-    this.dust.material.opacity = Math.max(0, 0.78 - Math.max(0, strikeAge - 0.2) * 0.27);
+    scene.add(this.warning, this.group);
   }
 
   update(age) {
@@ -221,12 +178,23 @@ export class SandwormVisual {
 
     if (isWarning) {
       this.group.visible = false;
-      this.dust.visible = false;
       return;
     }
 
     const strikeAge = animationAge - BASE_WARNING_DURATION;
-    this.updateDust(strikeAge);
+    if (strikeAge >= 0.2 && !this.dustEmitted) {
+      this.dustEmitted = true;
+      this.dust?.burst(this.target, {
+        count: 72,
+        radius: ATTACK_RADIUS * 0.5,
+        speed: 18,
+        upward: 8,
+        size: 6,
+        growth: 18,
+        lifetime: 5,
+        opacity: 0.5,
+      });
+    }
 
     let rise;
     if (strikeAge < 0.2) rise = 0;
@@ -247,10 +215,10 @@ export class SandwormVisual {
   }
 
   dispose() {
-    this.scene.remove(this.warning, this.group, this.dust);
+    this.scene.remove(this.warning, this.group);
     const geometries = new Set();
     const materials = new Set();
-    for (const root of [this.warning, this.group, this.dust]) {
+    for (const root of [this.warning, this.group]) {
       root.traverse((object) => {
         if (object.geometry) geometries.add(object.geometry);
         if (Array.isArray(object.material)) object.material.forEach((material) => materials.add(material));

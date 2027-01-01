@@ -21,6 +21,7 @@ export const POWERDOWN_START = START_DURATION + LIFTOFF_DURATION
   + FLYING_DURATION + TOUCHDOWN_DURATION;
 export const TAKEOFF_ALTITUDE = 8;
 export const LANDING_PROMPT_HEIGHT = 3;
+export const ORNITHOPTER_DUST_HEIGHT = 8;
 
 export const FLIGHT_SPEED = 36;
 const DIVE_SPEED_MULTIPLIER = 2;
@@ -749,12 +750,16 @@ export class OrnithopterVehicle {
     colliders = [],
     worldColliders,
     audio = null,
+    dust = null,
   } = {}) {
     if (!asset?.model || !asset?.animations || !asset?.fuselageHull) {
       throw new Error('A loaded ornithopter model and fuselage hull are required');
     }
     this.site = site;
     this.audio = audio;
+    this.dust = dust;
+    this.dustEmission = 0;
+    this.dustPosition = new THREE.Vector3();
     this.heightAt = sampleHeight;
     this.playArea = playArea;
     this.worldColliders = worldColliders ?? colliders;
@@ -814,6 +819,7 @@ export class OrnithopterVehicle {
   reset() {
     this.audio?.stop();
     this.mode = 'parked';
+    this.dustEmission = 0;
     this.elapsed = 0;
     this.flightTime = 0;
     this.landingPending = false;
@@ -1505,7 +1511,60 @@ export class OrnithopterVehicle {
     this.updateCollider();
   }
 
+  updateDust(dt) {
+    if (!this.dust || dt <= 0) return;
+    const animationPhase = this.mode === 'liftoff' || this.mode === 'touchdown';
+    const poweredPhase = animationPhase || this.mode === 'flying' || this.mode === 'powerdown';
+    if (!poweredPhase) {
+      this.dustEmission = 0;
+      return;
+    }
+    const altitude = animationPhase ? 0 : this.altitudeAboveGround();
+    if (!animationPhase && altitude > ORNITHOPTER_DUST_HEIGHT) {
+      this.dustEmission = 0;
+      return;
+    }
+    let intensity = animationPhase ? 1 : 1 - clamp01(altitude / ORNITHOPTER_DUST_HEIGHT);
+    if (this.mode === 'powerdown') {
+      const duration = this.actions.powerdown.getClip().duration;
+      intensity *= 1 - clamp01(this.elapsed / duration);
+    }
+    if (intensity <= 0) {
+      this.dustEmission = 0;
+      return;
+    }
+
+    // Rotor wash collects behind and beneath the aircraft, close to the sand.
+    // Fractional emission is retained between frames for smooth frame rates.
+    this.dustEmission += dt * (12 + 32 * intensity);
+    const count = Math.floor(this.dustEmission);
+    if (count < 1) return;
+    this.dustEmission -= count;
+    const forwardX = Math.cos(this.yaw);
+    const forwardZ = -Math.sin(this.yaw);
+    const x = this.position.x - forwardX * 3;
+    const z = this.position.z - forwardZ * 3;
+    this.dustPosition.set(x, this.heightAt(x, z) + 0.2, z);
+    this.dust.emit(this.dustPosition, {
+      count,
+      radius: 3 + intensity * 3,
+      speed: 3 + intensity * 4,
+      upward: 1.5 + intensity * 2,
+      size: 2.5 + intensity * 1.5,
+      growth: 6 + intensity * 3,
+      lifetime: 3.2,
+      opacity: 0.18 + intensity * 0.12,
+    });
+  }
+
   update(dt, controls = {}) {
+    dt = Math.max(0, dt);
+    const event = this.updateVehicle(dt, controls);
+    this.updateDust(dt);
+    return event;
+  }
+
+  updateVehicle(dt, controls) {
     dt = Math.max(0, dt);
     if (this.mode === 'parked') {
       this.restOnSurface();

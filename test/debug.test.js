@@ -67,15 +67,20 @@ test('screenshot downloads a PNG through a temporary anchor', async () => {
       callback({ type });
     },
   };
+  const date = new Date('2026-12-31T12:34:56.789Z');
+  const position = new THREE.Vector3(-25.16, 104.8, 234.67);
+  const yaw = 726.1 * Math.PI / 180;
+  const pitch = -10.4 * Math.PI / 180;
+  const expected = '2026-12-31T12-34-56-789Z_X-25.16_Y104.80_Z234.67_YAW726.1_PITCH-10.4.png';
   const filename = await downloadCanvasScreenshot(canvas, {
-    documentRef, urlApi, filename: 'arrakis-test.png',
+    documentRef, urlApi, date, position, yaw, pitch,
   });
-  assert.equal(filename, 'arrakis-test.png');
-  assert.deepEqual(clicks, [{ href: 'blob:test', download: 'arrakis-test.png' }]);
+  assert.equal(filename, expected);
+  assert.deepEqual(clicks, [{ href: 'blob:test', download: expected }]);
   assert.equal(anchor.removed, true);
   assert.deepEqual(revoked, ['blob:test']);
-  assert.equal(screenshotFilename(new Date('2026-12-31T12:34:56.789Z')),
-    'arrakis-2026-12-31T12-34-56-789Z.png');
+  assert.equal(screenshotFilename(date, position, yaw, pitch), expected);
+  assert.equal(filename.includes('arrakis'), false);
 });
 
 test('collision lines use triangle edges and box fallback edges', () => {

@@ -101,6 +101,15 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 - **[tested]** Full `npm test`: 83 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed. The updated normal-map preview was inspected.
 - **[not tested]** A new browser/WebGL review of this polish; final visual approval and terrain-crest tuning remain pending.
 
+### Screenshot metadata and dust clouds — 2027-01-01
+
+- Screenshot filenames now use the capture camera's timestamp, world X/Y/Z coordinates, yaw, and pitch, without the `arrakis` prefix.
+- Replaced the sandworm's small ballistic points with a shared bounded pool of soft procedural cloud sprites. The eruption emits one expanding, fading burst without changing attack timing or damage.
+- Added ground-hugging rotor-wash emissions during ornithopter liftoff and touchdown, and during flight within 8 units of the ground. Parked and high-altitude flight remain quiet.
+- Dust uses depth testing, terrain clearance, fog, and a fixed particle capacity; gameplay, collision, audio, and debug controls are unchanged.
+- **[tested]** Full `npm test`: 87 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed. The procedural cloud preview was inspected.
+- **[not tested]** Browser/WebGL visual review and actual shader compilation; no browser is installed in this environment.
+
 ## Verification notes
 
 ### M1 — 2026-12-29
