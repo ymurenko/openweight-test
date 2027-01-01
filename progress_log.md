@@ -481,3 +481,11 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - **[not tested]** Browser pointer-lock, download, and visual overlay review; no browser is installed.
 
 - Any future external asset requires a separate license and safety review.
+
+### Force-based ornithopter flight — 2027-01-01
+
+- Replaced the target-velocity servo with a small pure dynamics module using gravity, collective lift, quadratic/linear drag, bounded thrust and braking, and damped angular dynamics. The 36/72-unit/s values are tuning references rather than assigned velocities.
+- Preserved the animation state machine, scroll-wheel zoom, distance-dependent audio, and motion-based wing animation. Added bounded flight substeps, continuous takeoff handoff, safe slow/level landing gates with a momentum-retaining flare, and normal-based contact/boundary response.
+- Added deterministic tests for energy, drag, reversal, climb/dive, turning authority, orientation consistency, contacts, landing, and 30/60/144 Hz behavior. Updated the README, flight investigation, and HUD landing reasons.
+- **[tested]** Full `npm test`: 110 passed, 0 failed. Syntax checks for the changed JavaScript files and `git diff --check` passed. Synthetic real-vehicle probes remained finite and showed force-based climb, dive, reversal, and boundary behavior.
+- **[not tested]** Browser/WebGL visual, handling, and audio review remains pending because no browser is installed. No dependencies were added.

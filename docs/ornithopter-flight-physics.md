@@ -1,10 +1,12 @@
-# Ornithopter flight physics investigation and proposal
+# Ornithopter flight physics investigation and implementation
 
 **Date:** 2027-01-01
 
-**Status:** Investigation and design proposal only. No flight behavior has been changed.
+**Status:** Implemented on `agent/ornithopter-flight-physics`; browser handling review is still pending.
 
-**Scope:** The powered ornithopter in `src/ornithopter.js`, its input in `src/main.js`, and the existing collision/state-machine integration. Camera zoom, audio attenuation, materials, animation clips, dust, and sandworm behavior are explicitly out of scope.
+**Scope:** The powered ornithopter in `src/ornithopter.js`, its input in `src/main.js`, and the existing collision/state-machine integration. Camera zoom, audio attenuation, materials, animation clips, dust, and sandworm behavior are preserved rather than redesigned.
+
+Sections 1–8 are the pre-change investigation and design record. Section 9 describes the implemented result and its verification.
 
 ## 1. Sources reviewed
 
@@ -15,7 +17,7 @@ The following source was checked on 2027-01-01:
 - `test/ornithopter.test.js`: flight, dive, reversal, strafing, landing, and collision regressions.
 - `src/physics.js`: Cannon-es is currently used for pooled debris, not for the ornithopter.
 
-The existing full test suite was run on this machine: **98 passed, 0 failed** **[tested]**. A small synthetic, flat-ground controller probe was also run at 60 Hz; its results are recorded in section 7. This is not a browser handling review **[not tested]**.
+Before the implementation, the existing full test suite was run on this machine: **98 passed, 0 failed** **[tested]**. A small synthetic, flat-ground controller probe was also run at 60 Hz; its results are recorded in section 7. This is not a browser handling review **[not tested]**.
 
 ## 2. What the current controller does
 
@@ -177,9 +179,9 @@ The eventual implementation should include tests for:
 
 Browser visual and audio review remains necessary after any implementation; this document does not claim such review has occurred.
 
-## 7. Synthetic probe notes
+## 7. Pre-change synthetic probe notes
 
-The probe used the real `OrnithopterVehicle.updateFlight` method with a synthetic model, flat ground, 60 Hz updates, and a large play area. It was intended to expose control-law behavior, not to validate the real asset or browser feel.
+The probe used the real pre-change `OrnithopterVehicle.updateFlight` method with a synthetic model, flat ground, 60 Hz updates, and a large play area. It was intended to expose control-law behavior, not to validate the real asset or browser feel. These are historical measurements, not results from the new force model.
 
 | Scenario | Observed result |
 | --- | --- |
@@ -196,3 +198,17 @@ All probe results in this section are **[tested]** on this machine. They are evi
 ## 8. Recommendation
 
 Proceed with a **force-based, fly-by-wire-assisted model**, rather than simply adding more velocity caps or response-rate constants. The highest-value changes are explicit gravity/drag/actuator forces, attitude-driven turning, energy-based climb/dive behavior, and continuous landing/collision transitions. Keep the existing game state machine and use the current 36/72-unit/s values only as tuning targets until the new model has been tested in the browser.
+
+## 9. Implemented result
+
+The pre-change servo was replaced by `src/flight-dynamics.js`. It integrates translational and angular state with semi-implicit Euler steps, gravity, collective/dynamic-pressure lift, quadratic and linear drag, bounded thrust/braking, and damped attitude moments. The state uses a YXZ quaternion convention consistently with the vehicle's rendered Euler rotation. The 36-unit/s cruise and 72-unit/s dive figures remain tuning references; neither is assigned as a velocity.
+
+`src/ornithopter.js` retains the animation stages, camera, audio, dust, and collision geometry. Flight updates use bounded time/travel substeps. Contacts remove inward normal velocity and apply bounded tangential friction, world bounds remove only outward velocity, and landing requests require a slow, level, clear approach. An accepted landing retains momentum through a bounded flare; liftoff hands off without the former artificial vertical impulse. Shift-release recovery is a timed bounded braking window, and opposing input cancels that recovery before braking through zero.
+
+Validation on this machine:
+
+- Pure dynamics tests cover ballistic energy conservation, drag dissipation, momentum reversal, climb/dive behavior, airspeed-dependent turning, and 30/60/144 Hz integration.
+- Vehicle regressions cover the orientation convention, substep consistency, landing gates and momentum retention, swept/oblique contacts, boundaries, takeoff handoff, and the existing animation/audio/camera systems.
+- The final full-suite result and syntax/diff checks are recorded in `progress_log.md`.
+
+**[not tested]** Browser/WebGL handling, visual, and audio review remains required when a browser is available. Synthetic probes do not establish real-asset or browser feel.
