@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt, SAND_BASE_COLOR, seededRandom } from './terrain.js';
 
 const TAU = Math.PI * 2;
-const DEFAULT_CAPACITY = 320;
+const DEFAULT_CAPACITY = 1024;
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, value));

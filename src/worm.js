@@ -200,25 +200,25 @@ export class SandwormVisual {
       // Start a dense wall at the warning ring, then fill the central clip area
       // with larger, opaque clouds so no bare ground shows through the worm.
       this.dust?.burst(this.target, {
-        count: 128,
+        count: 192,
         innerRadius: ATTACK_RADIUS * 0.82,
         radius: ATTACK_RADIUS * 1.05,
         speed: 20,
         upward: 10,
-        size: 14,
-        growth: 20,
+        size: 22,
+        growth: 24,
         lifetime: 5.5,
-        opacity: 0.72,
+        opacity: 0.82,
       });
       this.dust?.burst(this.target, {
-        count: 64,
+        count: 96,
         radius: ATTACK_RADIUS * 0.92,
         speed: 8,
         upward: 5,
-        size: 18,
-        growth: 22,
+        size: 26,
+        growth: 26,
         lifetime: 5,
-        opacity: 0.82,
+        opacity: 0.88,
       });
     }
 
@@ -228,9 +228,9 @@ export class SandwormVisual {
     else if (strikeAge < 1.5) rise = 1;
     else {
       const returnProgress = Math.min(1, (strikeAge - RETURN_START_AGE) / RETURN_DURATION);
-      // Cubic ease-out over twice the former return duration: the worm starts
-      // descending promptly, then slows as it settles back into the sand.
-      rise = (1 - returnProgress) ** 3;
+      // Ease-in-circ return progress starts gently and accelerates into the
+      // sand. Using the remaining height keeps rise at 1 when progress is 0.
+      rise = Math.sqrt(Math.max(0, 1 - returnProgress ** 2));
     }
     // Use the real-time boundary directly so floating-point animation time
     // cannot leave the popup visible for one extra frame at disappearance.
@@ -251,31 +251,31 @@ export class SandwormVisual {
       && this.groundPoint.y <= this.modelBounds.max.y;
     if (this.group.visible && intersectsTerrain && dustDt > 0) {
       this.dustEmission += dustDt;
-      const interval = 0.2;
+      const interval = 0.14;
       const emissions = Math.min(4, Math.floor(this.dustEmission / interval));
       if (emissions > 0) {
         this.dustEmission = Math.min(this.dustEmission - emissions * interval, interval);
         for (let index = 0; index < emissions; index += 1) {
           this.dust?.emit?.(this.target, {
-            count: 6,
+            count: 12,
             innerRadius: ATTACK_RADIUS * 0.72,
             radius: ATTACK_RADIUS * 0.98,
             speed: 3,
             upward: 3,
-            size: 12,
-            growth: 9,
-            lifetime: 2.4,
-            opacity: 0.58,
+            size: 22,
+            growth: 14,
+            lifetime: 3,
+            opacity: 0.82,
           });
           this.dust?.emit?.(this.target, {
-            count: 4,
+            count: 10,
             radius: ATTACK_RADIUS * 0.72,
             speed: 2,
             upward: 2,
-            size: 14,
-            growth: 10,
-            lifetime: 2.2,
-            opacity: 0.62,
+            size: 26,
+            growth: 16,
+            lifetime: 2.8,
+            opacity: 0.88,
           });
         }
       }

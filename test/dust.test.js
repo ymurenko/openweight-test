@@ -71,6 +71,18 @@ test('dust can be born in a ring at the warning-circle edge', () => {
   }
 });
 
+test('the default dust pool retains dense overlapping cloud layers', () => {
+  const scene = new THREE.Scene();
+  const dust = new DustSystem(scene, { heightAt: () => 0 });
+  try {
+    dust.emit(new THREE.Vector3(), { count: 900, lifetime: 10 });
+    assert.equal(dust.activeCount, 900, 'dense sandworm layers are not immediately recycled');
+    assert.equal(dust.particles.filter((particle) => particle.active).length, 900);
+  } finally {
+    dust.dispose();
+  }
+});
+
 test('the shared dust pool stays bounded when emitters overlap', () => {
   const scene = new THREE.Scene();
   const dust = new DustSystem(scene, { capacity: 4, heightAt: () => 0 });

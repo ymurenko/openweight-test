@@ -129,6 +129,14 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 - **[tested]** Full `npm test`: 91 passed, 0 failed. Focused worm/soundscape tests: 11 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review and audio listening review; no browser is installed in this environment.
 
+### Ease-in-circ return and denser clipping dust — 2027-01-01
+
+- Replaced the return's cubic ease-out with an ease-in-circ curve over the same 1.8 animation seconds (3.6 real-time seconds), so the descent starts gently and accelerates into the sand without changing attack or audio timing.
+- Increased the initial ring/central clouds from 128/64 to 192/96, and continuous ring/interior emissions from 6/4 particles per batch to 12/10 with a shorter 0.14-second interval, larger sizes, higher opacity, and longer lifetimes.
+- Raised the shared bounded dust pool from 320 to 1024 sprites so the dense sandworm layers are not immediately recycled.
+- **[tested]** Full `npm test`: 92 passed, 0 failed. Focused worm/dust tests: 11 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review of the denser dust and return curve; no browser is installed in this environment.
+
 ## Verification notes
 
 ### M1 — 2026-12-29

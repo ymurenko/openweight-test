@@ -96,10 +96,10 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
     assert.equal(worm.group.visible, true);
     assert.equal(bursts.length, 2, 'the eruption emits ring and central dust layers');
     assert.equal(bursts[0][0], worm.target);
-    assert.equal(bursts[0][1].count, 128);
+    assert.equal(bursts[0][1].count, 192);
     assert.ok(bursts[0][1].innerRadius > ATTACK_RADIUS * 0.8,
       'the dense wall starts at the warning-circle edge');
-    assert.equal(bursts[1][1].count, 64);
+    assert.equal(bursts[1][1].count, 96);
     assert.ok(bursts[1][1].radius >= ATTACK_RADIUS * 0.9,
       'central clouds cover the complete body footprint');
     assert.ok(bursts[1][1].size >= bursts[0][1].size,
@@ -128,7 +128,7 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
   assert.equal(scene.children.length, 0);
 });
 
-test('sandworm eases out as it returns into the ground', () => {
+test('sandworm uses ease-in-circ as it returns into the ground', () => {
   const scene = new THREE.Scene();
   const template = createTemplate();
   const worm = new SandwormVisual(scene, new THREE.Vector3(), template);
@@ -136,10 +136,10 @@ test('sandworm eases out as it returns into the ground', () => {
     for (const progress of [0.25, 0.5, 0.75]) {
       const strikeAge = 1.5 + progress * 1.8;
       worm.update(WARNING_DURATION + strikeAge / SANDWORM_ANIMATION_RATE);
-      const expectedRise = (1 - progress) ** 3;
+      const expectedRise = Math.sqrt(1 - progress ** 2);
       const expectedY = worm.target.y - FULL_POP_UP_HEIGHT + expectedRise * POP_UP_HEIGHT;
       assert.ok(Math.abs(worm.group.position.y - expectedY) < 1e-8,
-        'the return uses cubic ease-out rather than a linear drop');
+        'the return uses ease-in-circ rather than a linear drop');
     }
   } finally {
     worm.dispose();
@@ -164,11 +164,17 @@ test('sandworm emits footprint dust during its slowed return and stops undergrou
 
     worm.update(WARNING_DURATION + (1.5 + 0.25 * 1.8) / SANDWORM_ANIMATION_RATE);
     assert.ok(emissions.length > beforeReturn, 'the return emits more footprint dust');
-    assert.ok(emissions.some(({ options }) => options.innerRadius > ATTACK_RADIUS * 0.7),
-      'the outer clipping boundary receives a ring of dust');
-    assert.ok(emissions.some(({ options }) => options.innerRadius === undefined
-      && options.radius >= ATTACK_RADIUS * 0.7),
-    'interior clouds cover the rest of the footprint');
+    const ring = emissions.find(({ options }) => options.innerRadius > ATTACK_RADIUS * 0.7);
+    assert.ok(ring, 'the outer clipping boundary receives a ring of dust');
+    assert.equal(ring.options.count, 12);
+    assert.ok(ring.options.size >= 22 && ring.options.opacity >= 0.8,
+      'ring clouds are large and opaque enough to cover clipping edges');
+    const interior = emissions.find(({ options }) => options.innerRadius === undefined
+      && options.radius >= ATTACK_RADIUS * 0.7);
+    assert.ok(interior, 'interior clouds cover the rest of the footprint');
+    assert.equal(interior.options.count, 10);
+    assert.ok(interior.options.size >= 26 && interior.options.opacity >= 0.85,
+      'interior clouds conceal the remaining ground contacts');
 
     const beforeDisappearance = emissions.length;
     worm.update(SANDWORM_DISAPPEARANCE_DURATION);
