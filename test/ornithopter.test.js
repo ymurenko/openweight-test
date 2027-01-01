@@ -21,6 +21,7 @@ import {
   ORNITHOPTER_CAMERA_DISTANCE,
   ORNITHOPTER_CAMERA_MIN_DISTANCE,
   ORNITHOPTER_CAMERA_MAX_DISTANCE,
+  ORNITHOPTER_EMISSIVE_BOOST,
   START_DURATION,
   LIFTOFF_DURATION,
   MAX_LANDING_TILT,
@@ -195,8 +196,10 @@ test('ornithopter normalization creates five stages and a fuselage-only hull', (
     });
     assert.equal(adjustedMaterials.size, 2);
     for (const material of adjustedMaterials) {
-      assert.ok(material.metalness <= 0.2, 'diffuse lighting is no longer suppressed by high metalness');
+      assert.equal(material.metalness, 0.2, 'brightening does not reduce metallicity further');
       assert.ok(material.roughness >= 0.78, 'aircraft highlights are softer');
+      assert.ok(material.emissive.equals(material.color.clone().multiplyScalar(ORNITHOPTER_EMISSIVE_BOOST)),
+        'a subtle albedo-matched emissive lift brightens shadowed panels');
     }
   } finally {
     disposeObject(asset.model);
@@ -1009,8 +1012,11 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
     vehicle = new OrnithopterVehicle(asset, { heightAt: () => 0 });
     vehicle.model.traverse((object) => {
       if (!object.material) return;
-      assert.ok(object.material.metalness <= 0.2);
+      assert.equal(object.material.metalness, 0.2);
       assert.ok(object.material.roughness >= 0.78);
+      assert.ok(object.material.emissive.equals(
+        object.material.color.clone().multiplyScalar(ORNITHOPTER_EMISSIVE_BOOST),
+      ));
       if (object.material.name !== 'MAIN.001') return;
       assert.equal(object.material.transparent, false);
       assert.equal(object.material.depthWrite, true);

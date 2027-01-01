@@ -25,6 +25,7 @@ export const ORNITHOPTER_DUST_HEIGHT = 8;
 export const ORNITHOPTER_CAMERA_DISTANCE = 24;
 export const ORNITHOPTER_CAMERA_MIN_DISTANCE = 10;
 export const ORNITHOPTER_CAMERA_MAX_DISTANCE = 60;
+export const ORNITHOPTER_EMISSIVE_BOOST = 0.25;
 
 export function adjustOrnithopterCameraDistance(current, wheelDelta) {
   const safeCurrent = Number.isFinite(current) ? current : ORNITHOPTER_CAMERA_DISTANCE;
@@ -810,9 +811,14 @@ export class OrnithopterVehicle {
         if (Number.isFinite(material.specularIntensity)) {
           material.specularIntensity = Math.min(material.specularIntensity, 0.35);
         }
+        if (material.emissive) {
+          // A subtle albedo-matched emissive lift brightens shadowed panels
+          // without lowering metalness or changing the source textures.
+          material.emissive.copy(material.color).multiplyScalar(ORNITHOPTER_EMISSIVE_BOOST);
+        }
         if (material.name === 'MAIN.001') {
-          // Alpha blending lets wind particles show through the fuselage. Use
-          // opaque alpha cutout instead so the body writes depth before they render.
+          // Alpha blending lets dust show through the fuselage. Use opaque alpha
+          // cutout instead so the body writes depth before the dust renders.
           material.transparent = false;
           material.depthWrite = true;
           material.depthTest = true;

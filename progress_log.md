@@ -154,6 +154,16 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 - **[tested]** Full `npm test`: 96 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL review of zoom, illumination, and dive feel, and audio listening review of distance attenuation; no browser is installed in this environment.
 
+### Atmospheric particles, footsteps, dust variation, shake, and aircraft brightness — 2027-01-01
+
+- Removed the atmospheric sand-point field and horizontal wind-streak lines, including their per-frame geometry updates. Wind ambience and all gameplay dust emitters remain unchanged.
+- Halved walk and run footstep gain from 0.375 to 0.1875, leaving wind, eruption, burst, and ornithopter audio unchanged.
+- Confirmed the existing dust emitter already randomizes every cloud's initial size independently to 70–130% of its base size (±30%). Added a regression test for the bounds and visible variation rather than applying a second randomizer.
+- Doubled the final sandworm camera-shake amplitude while preserving its warning, peak, settling, fade-out, and distance-attenuation curves. Ornithopter and debug free-flight cameras remain unaffected.
+- Added a 0.25 albedo-matched emissive lift to ornithopter materials to brighten shadowed panels further. Metalness remains capped at the previous 0.2 value, roughness and specular settings are unchanged, and source textures and geometry are preserved.
+- **[tested]** Full `npm test`: 97 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL review of particle removal and aircraft brightness, and audio listening review of footstep gain and sandworm shake feel; no browser is installed in this environment.
+
 ## Verification notes
 
 ### M1 — 2026-12-29

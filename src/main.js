@@ -41,7 +41,6 @@ import {
   createTerrain,
   heightAt,
   PLAY_AREA,
-  seededRandom,
   WIND_DIRECTION,
 } from './terrain.js';
 import { createSandTexture } from './textures.js';
@@ -213,55 +212,6 @@ const collisionDebug = new CollisionDebugView(scene);
 collisionDebug.setStaticColliders(rockColliders);
 
 const composer = createPostProcessing(renderer, scene, camera);
-
-const sandCount = 650;
-const sandPositions = new Float32Array(sandCount * 3);
-const sandSpeeds = new Float32Array(sandCount);
-const sandRandom = seededRandom(72);
-for (let index = 0; index < sandCount; index += 1) {
-  sandPositions[index * 3] = (sandRandom() - 0.5) * 150;
-  sandPositions[index * 3 + 1] = sandRandom() * 18;
-  sandPositions[index * 3 + 2] = (sandRandom() - 0.5) * 150;
-  sandSpeeds[index] = sandRandom() * 4;
-}
-const sandGeometry = new THREE.BufferGeometry();
-sandGeometry.setAttribute('position', new THREE.BufferAttribute(sandPositions, 3));
-const sand = new THREE.Points(sandGeometry, new THREE.PointsMaterial({
-  color: 0xf2c38c,
-  size: 0.14,
-  transparent: true,
-  opacity: 0.48,
-  depthTest: true,
-  depthWrite: false,
-}));
-const sandField = new THREE.Group();
-sandField.add(sand);
-scene.add(sandField);
-
-// Fine horizontal streaks make the wind direction readable at a glance.
-const streakCount = 90;
-const streakPositions = new Float32Array(streakCount * 6);
-const streakSpeeds = new Float32Array(streakCount);
-const streakLengths = new Float32Array(streakCount);
-for (let index = 0; index < streakCount; index += 1) {
-  const x = (sandRandom() - 0.5) * 150;
-  const y = 0.2 + sandRandom() * 10;
-  const z = (sandRandom() - 0.5) * 150;
-  const length = 1.5 + sandRandom() * 3;
-  streakPositions.set([x, y, z, x + length, y, z + 0.3], index * 6);
-  streakSpeeds[index] = sandRandom() * 5;
-  streakLengths[index] = length;
-}
-const streakGeometry = new THREE.BufferGeometry();
-streakGeometry.setAttribute('position', new THREE.BufferAttribute(streakPositions, 3));
-const streaks = new THREE.LineSegments(streakGeometry, new THREE.LineBasicMaterial({
-  color: 0xf4c28e,
-  transparent: true,
-  opacity: 0.22,
-  depthTest: true,
-  depthWrite: false,
-}));
-sandField.add(streaks);
 
 const player = {
   position: new THREE.Vector3(0, heightAt(0, 18), 18),
@@ -732,44 +682,7 @@ function updateSoundscape(dt) {
 
 function updateAmbient(dt) {
   ambientTime += dt;
-  const sandAttribute = sandGeometry.attributes.position;
-  for (let index = 0; index < sandCount; index += 1) {
-    const offset = index * 3;
-    let x = sandPositions[offset] + dt * (4 + sandSpeeds[index]);
-    let y = sandPositions[offset + 1] + Math.sin(ambientTime * 2 + index) * dt * 0.35;
-    let z = sandPositions[offset + 2] + dt * (1.5 + sandSpeeds[index] * 0.25);
-    if (x > 75) x = -75;
-    if (z > 75) z = -75;
-    if (y > 18) y = 0;
-    if (y < 0) y = 18;
-    sandPositions[offset] = x;
-    sandPositions[offset + 1] = y;
-    sandPositions[offset + 2] = z;
-  }
-  sandAttribute.needsUpdate = true;
-
-  const streakAttribute = streakGeometry.attributes.position;
-  for (let index = 0; index < streakCount; index += 1) {
-    const offset = index * 6;
-    let x = streakPositions[offset] + dt * (10 + streakSpeeds[index]);
-    let y = streakPositions[offset + 1] + Math.sin(ambientTime * 3 + index) * dt * 0.15;
-    let z = streakPositions[offset + 2] + dt * 2;
-    if (x > 75) x = -75;
-    if (z > 75) z = -75;
-    if (y > 16) y = 0.2;
-    if (y < 0.2) y = 16;
-    const length = streakLengths[index];
-    streakPositions[offset] = x;
-    streakPositions[offset + 1] = y;
-    streakPositions[offset + 2] = z;
-    streakPositions[offset + 3] = x + length;
-    streakPositions[offset + 4] = y;
-    streakPositions[offset + 5] = z + 0.3;
-  }
-  streakAttribute.needsUpdate = true;
-
   const focus = debug.freeFlight ? debugCameraPosition : player.position;
-  sandField.position.set(focus.x, heightAt(focus.x, focus.z) - 1.7, focus.z);
   sunLight.position.set(focus.x + SUN_OFFSET.x, focus.y + SUN_OFFSET.y, focus.z + SUN_OFFSET.z);
   sunLight.target.position.set(focus.x, focus.y, focus.z);
   sunLight.target.updateMatrixWorld();

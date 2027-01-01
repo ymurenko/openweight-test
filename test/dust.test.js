@@ -71,6 +71,22 @@ test('dust can be born in a ring at the footprint edge', () => {
   }
 });
 
+test('dust cloud sizes vary by plus or minus 30 percent', () => {
+  const scene = new THREE.Scene();
+  const dust = new DustSystem(scene, { capacity: 64, heightAt: () => 0 });
+  try {
+    dust.emit(new THREE.Vector3(), { count: 64, size: 10, lifetime: 10 });
+    const sizes = dust.particles.filter((particle) => particle.active).map((particle) => particle.size);
+    assert.equal(sizes.length, 64);
+    assert.ok(sizes.every((size) => size >= 7 && size <= 13));
+    assert.ok(sizes.some((size) => size < 9), 'some clouds are smaller than their base size');
+    assert.ok(sizes.some((size) => size > 11), 'some clouds are larger than their base size');
+    assert.ok(new Set(sizes).size > 1, 'clouds do not all share one size');
+  } finally {
+    dust.dispose();
+  }
+});
+
 test('the default dust pool retains dense overlapping cloud layers', () => {
   const scene = new THREE.Scene();
   const dust = new DustSystem(scene, { heightAt: () => 0 });

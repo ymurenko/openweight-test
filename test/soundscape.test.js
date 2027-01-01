@@ -71,13 +71,13 @@ test('wind loops independently and fades without resetting on resume', () => {
   assert.equal(context.sources.length, 1);
 });
 
-test('walk and run footsteps are exclusive grounded loops at 37.5 percent gain', () => {
+test('walk and run footsteps are exclusive grounded loops at 18.75 percent gain', () => {
   const { audio } = createSoundscape();
   audio.updateFootsteps(true, false);
   const walk = audio.clips.get('walk');
   assert.equal(walk.loop, true);
   assert.equal(walk.gainNode.gain.value, FOOTSTEP_GAIN);
-  assert.equal(FOOTSTEP_GAIN, 0.375);
+  assert.equal(FOOTSTEP_GAIN, 0.1875);
   assert.equal(audio.clips.has('run'), false);
 
   audio.updateFootsteps(true, true);
@@ -85,7 +85,7 @@ test('walk and run footsteps are exclusive grounded loops at 37.5 percent gain',
   assert.equal(audio.clips.has('walk'), false);
   const run = audio.clips.get('run');
   assert.equal(run.loop, true);
-  assert.equal(run.gainNode.gain.value, 0.375);
+  assert.equal(run.gainNode.gain.value, 0.1875);
 
   audio.updateFootsteps(false, false);
   assert.equal(run.source.stopped, true);

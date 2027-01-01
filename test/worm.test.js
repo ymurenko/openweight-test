@@ -185,15 +185,17 @@ test('sandworm emits footprint dust during its slowed return and stops undergrou
   }
 });
 
-test('sandworm shake is gentle at audio start, peaks at emergence, and ends with the worm', () => {
+test('sandworm shake is twice as intense, peaks at emergence, and ends with the worm', () => {
   assert.equal(sandwormShakeIntensity(0, 0), 0);
   const early = sandwormShakeIntensity(1, 0);
-  assert.ok(early > 0 && early < 0.2, 'the warning rumble starts gently');
+  assert.ok(early > 0 && early < 0.4, 'the warning rumble starts gently');
   const peak = sandwormShakeIntensity(SANDWORM_MOUTH_EMERGENCE_AGE, 0);
-  assert.equal(peak, 1, 'the mouth-emergence audio event has the largest shake');
+  assert.equal(peak, 2, 'the mouth-emergence audio event has twice the previous peak shake');
+  assert.equal(sandwormShakeIntensity(SANDWORM_MOUTH_EMERGENCE_AGE, 40), 1,
+    'distance attenuation retains the previous falloff');
   assert.ok(sandwormShakeIntensity(SANDWORM_MOUTH_EMERGENCE_AGE + 0.1, 0) < peak);
   const settled = sandwormShakeIntensity(SANDWORM_MOUTH_EMERGENCE_AGE + 2, 0);
-  assert.ok(settled > 0 && settled < 0.2, 'the impact settles into a gentle shake');
+  assert.ok(settled > 0 && settled < 0.4, 'the impact settles into a gentle shake');
   assert.equal(sandwormShakeIntensity(SANDWORM_DISAPPEARANCE_DURATION, 0), 0);
   assert.equal(sandwormShakeIntensity(SANDWORM_DISAPPEARANCE_DURATION + 1, 0), 0);
   assert.ok(sandwormShakeIntensity(8, 80) < sandwormShakeIntensity(8, 0),

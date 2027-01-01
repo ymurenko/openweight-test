@@ -6,9 +6,10 @@ export const SOUND_EFFECT_URLS = Object.freeze({
   run: '/assets/footsteps_run_loop.wav',
 });
 
-// Footsteps are half of their original 0.75 gain. Eruption and burst gains are
-// allowed above unity so their requested louder mixes are not silently clamped.
-export const FOOTSTEP_GAIN = 0.75 * 0.5;
+// Footsteps are half of their previous 0.375 gain (one quarter of the original
+// 0.75). Eruption and burst gains are allowed above unity so their louder mixes
+// are not silently clamped.
+export const FOOTSTEP_GAIN = 0.75 * 0.5 * 0.5;
 export const ERUPTION_GAIN = 1.5;
 export const BURST_GAIN = 4;
 export const WIND_FADE_DURATION = 2;

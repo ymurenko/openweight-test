@@ -46,7 +46,7 @@ const SHAKE_SETTLE_DURATION = 1.2;
 // The eruption audio starts with the attack. Keep a small rumble during the
 // warning, hit hard on the mouth-emergence event, then settle and fade to zero
 // exactly when the visible worm disappears.
-export function sandwormShakeIntensity(age, distance) {
+function baseSandwormShakeIntensity(age, distance) {
   if (!Number.isFinite(age) || age < 0 || age >= SANDWORM_DISAPPEARANCE_DURATION) return 0;
   const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0;
   const attenuation = 1 / (1 + safeDistance / SHAKE_REFERENCE_DISTANCE);
@@ -65,6 +65,11 @@ export function sandwormShakeIntensity(age, distance) {
   const progress = (sincePeak - SHAKE_SETTLE_DURATION)
     / (SANDWORM_DISAPPEARANCE_DURATION - SANDWORM_MOUTH_EMERGENCE_AGE - SHAKE_SETTLE_DURATION);
   return SHAKE_SETTLED_INTENSITY * Math.max(0, 1 - progress) * attenuation;
+}
+
+export function sandwormShakeIntensity(age, distance) {
+  // The reviewed base curve remains unchanged; double its final camera amplitude.
+  return baseSandwormShakeIntensity(age, distance) * 2;
 }
 
 function easeOut(value) {
