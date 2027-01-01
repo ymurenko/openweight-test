@@ -76,6 +76,14 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 - **[tested]** Full `npm test`: 81 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed. Terrain mesh/collision alignment and distant-mesh seam tests pass.
 - **[not tested]** Browser/WebGL visual review, shader compilation, and final composition/performance tuning; no browser is installed in this environment.
 
+### Sand texture revision — 2026-12-31
+
+- Replaced the strong regular ripple pattern with lower-contrast, warped ripple patches and finer grain.
+- Added seamless multi-octave color mottling, sparse mineral flecks, independent color/normal tiling scales, and broad terrain color variation.
+- Reduced the terrain normal-map strength while retaining the existing slip-face mask and collision behavior.
+- **[tested]** Full `npm test`: 82 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review and shader compilation; no browser is installed in this environment.
+
 ## Verification notes
 
 ### M1 — 2026-12-29

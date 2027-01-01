@@ -4,7 +4,7 @@ A Three.js desert game set among an expanded procedural Arrakis landscape. Walk,
 
 ### M4 terrain and atmosphere
 
-The playable dune field uses one prevailing wind `(0.8, 0.6)`. Broad domain warping bends crests into sinuous crescents and merges, while a fixed roughly 240-unit spacing and varying height produce dunes up to about 50 units tall. Each profile has a gentle convex windward rise and a short linear slip face near 33°, meeting at a sharp crest rather than a rounded sine-wave ridge. Fine ripples are a tiling normal map, not terrain geometry; a world-normal shader mask removes them from steep downwind slip faces while retaining them on windward slopes and flats. Rocks search nearby low-slope sites and are partly buried in inter-dune flats.
+The playable dune field uses one prevailing wind `(0.8, 0.6)`. Broad domain warping bends crests into sinuous crescents and merges, while a fixed roughly 240-unit spacing and varying height produce dunes up to about 50 units tall. Each profile has a gentle convex windward rise and a short linear slip face near 33°, meeting at a sharp crest rather than a rounded sine-wave ridge. Fine ripples are a tiling normal map, not terrain geometry; a world-normal shader mask removes them from steep downwind slip faces while retaining them on windward slopes and flats. The sand color combines seamless multi-scale mottling, fine grain, sparse mineral flecks, and broad vertex-color patches. Color and normal maps use different tiling scales, and the softer, broken ripples avoid a hatched appearance. Rocks search nearby low-slope sites and are partly buried in inter-dune flats.
 
 The sun is aligned with the sky and wind at approximately 20° elevation, with warm direct light and cooler fill for shadowed slip faces. Sand uses a pale tan/beige palette. Exponential warm haze and three mountain layers provide distance grading and layered silhouettes.
 
@@ -73,7 +73,7 @@ This work is based on "Atreides ornithopter from Dune" (https://sketchfab.com/3d
 - `src/ornithopter.js` — local skinned glTF loading, five-stage animation state, motion-responsive three-pass flight animation, fixed-rate flight audio, fuselage-hull collision, fly-by-wire flight, and third-person vehicle support
 - `src/ornithopter-audio.js` — exclusive Web Audio playback for the supplied startup, flight, and landing WAV clips
 - `src/soundscape.js` — independent wind, footstep, and distance-attenuated sandworm-eruption playback
-- `src/textures.js` — generated simplex-noise sand/rock textures and wind-aligned ripple normal maps
+- `src/textures.js` — generated multi-scale sand/rock textures and wind-aligned ripple normal maps
 - `src/worm.js` — glTF loading/normalization, warning markers, sandworm pop-ups, and dust animation
 - `assets/sandworm/` — reviewed local glTF, geometry buffer, textures, and CC-BY-4.0 license notice
 - `assets/spice-harvester/` — reviewed compact harvester glTF, geometry buffer, base-color textures, and CC-BY-4.0 license notice

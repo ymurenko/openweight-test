@@ -210,13 +210,23 @@ export function createTerrain(textures = {}) {
   const lowSand = new THREE.Color(0xb29a78);
   const highSand = new THREE.Color(0xe2cda6);
   const troughSand = new THREE.Color(0x8b7965);
+  const patchSand = new THREE.Color(0xd8c7a8);
+  const coolSand = new THREE.Color(0xb9b09c);
   const color = new THREE.Color();
   const normals = geometry.attributes.normal;
   for (let index = 0; index < positions.count; index += 1) {
     const height = positions.getY(index);
     const slope = 1 - normals.getY(index);
+    const x = positions.getX(index);
+    const z = positions.getZ(index);
+    // Vertex-scale patches supplement the tiling texture, so neighboring dunes
+    // do not all receive exactly the same color pattern.
+    const patch = duneNoise(x * 0.006 + 11, z * 0.006 - 7) * 0.5 + 0.5;
+    const finePatch = duneNoise(x * 0.025 - 13, z * 0.025 + 19) * 0.5 + 0.5;
     color.copy(lowSand).lerp(highSand, THREE.MathUtils.clamp((height + 4) / 35, 0, 1));
     color.lerp(troughSand, THREE.MathUtils.clamp(slope * 1.8, 0, 0.35));
+    color.lerp(patchSand, patch * 0.2 + finePatch * 0.05);
+    color.lerp(coolSand, (1 - patch) * 0.08);
     colors.push(color.r, color.g, color.b);
   }
 
@@ -225,7 +235,7 @@ export function createTerrain(textures = {}) {
     vertexColors: true,
     map: textures.map ?? null,
     normalMap: textures.normalMap ?? null,
-    normalScale: new THREE.Vector2(0.55, 0.55),
+    normalScale: new THREE.Vector2(0.32, 0.32),
     roughness: 0.98,
     metalness: 0,
   });
@@ -248,7 +258,7 @@ export function createTerrain(textures = {}) {
   normal = normalize(mix(normal, nonPerturbedNormal, 1.0 - sandRippleMask));
 #endif`);
     };
-    material.customProgramCacheKey = () => 'arrakis-sand-ripples-v1';
+    material.customProgramCacheKey = () => 'arrakis-sand-ripples-v2';
   }
   const terrain = new THREE.Mesh(geometry, material);
   terrain.receiveShadow = true;
@@ -281,6 +291,7 @@ export function createDistantTerrain() {
   const indices = [];
   const low = new THREE.Color(0xa28b70);
   const high = new THREE.Color(0xd9c29c);
+  const patchColor = new THREE.Color(0xd4c3a4);
 
   for (const z of uniqueCoordinates) {
     for (const x of uniqueCoordinates) {
@@ -294,6 +305,8 @@ export function createDistantTerrain() {
       const height = THREE.MathUtils.lerp(heightAt(x, z), farHeight, blend);
       positions.push(x, height, z);
       const color = low.clone().lerp(high, THREE.MathUtils.clamp((height + 15) / 45, 0, 1));
+      const patch = duneNoise(x * 0.006 + 11, z * 0.006 - 7) * 0.5 + 0.5;
+      color.lerp(patchColor, patch * 0.16);
       colors.push(color.r, color.g, color.b);
     }
   }

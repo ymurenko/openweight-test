@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { createNoise2D } from 'simplex-noise';
 import { seededRandom } from './terrain.js';
 
-const sandNoise = createNoise2D(seededRandom(7331));
 const rockNoise = createNoise2D(seededRandom(5519));
 
 function makeTexture(canvas, colorSpace = THREE.SRGBColorSpace) {
@@ -25,58 +24,120 @@ function clampByte(value) {
   return Math.max(0, Math.min(255, Math.round(value)));
 }
 
+function hash2(x, y, seed) {
+  let value = Math.imul(x, 374761393) + Math.imul(y, 668265263)
+    + Math.imul(seed, 69069);
+  value = Math.imul(value ^ (value >>> 13), 1274126177);
+  return ((value ^ (value >>> 16)) >>> 0) / 4294967295;
+}
+
+// Periodic lattice noise keeps the broad generated patterns seamless when repeated.
+// Unlike a single sine wave, several scales make soft, non-repeating-looking
+// patches of color and broken patches of ripple detail.
+function periodicNoise(x, y, period, seed) {
+  const xFloor = Math.floor(x);
+  const yFloor = Math.floor(y);
+  const xFraction = x - xFloor;
+  const yFraction = y - yFloor;
+  const fadeX = xFraction * xFraction * (3 - 2 * xFraction);
+  const fadeY = yFraction * yFraction * (3 - 2 * yFraction);
+  const wrap = (value) => ((value % period) + period) % period;
+  const x0 = wrap(xFloor);
+  const y0 = wrap(yFloor);
+  const x1 = wrap(xFloor + 1);
+  const y1 = wrap(yFloor + 1);
+  const top = hash2(x0, y0, seed) * (1 - fadeX)
+    + hash2(x1, y0, seed) * fadeX;
+  const bottom = hash2(x0, y1, seed) * (1 - fadeX)
+    + hash2(x1, y1, seed) * fadeX;
+  return top * (1 - fadeY) + bottom * fadeY;
+}
+
+function periodicFbm(u, v, basePeriod, octaves, seed) {
+  let value = 0;
+  let amplitude = 1;
+  let amplitudeTotal = 0;
+  let period = basePeriod;
+  for (let octave = 0; octave < octaves; octave += 1) {
+    const noise = periodicNoise(u * period, v * period, period, seed + octave * 37);
+    value += (noise * 2 - 1) * amplitude;
+    amplitudeTotal += amplitude;
+    amplitude *= 0.5;
+    period *= 2;
+  }
+  return value / amplitudeTotal;
+}
+
+function smoothstep(edge0, edge1, value) {
+  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 export function createSandTexture() {
+  const size = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = size;
+  canvas.height = size;
   const context = canvas.getContext('2d');
-  const image = context.createImageData(canvas.width, canvas.height);
+  const image = context.createImageData(size, size);
   const random = seededRandom(991);
 
-  for (let y = 0; y < canvas.height; y += 1) {
-    for (let x = 0; x < canvas.width; x += 1) {
-      const offset = (y * canvas.width + x) * 4;
-      const grain = (random() - 0.5) * 12;
-      const clouds = sandNoise(x * 0.025, y * 0.025) * 7
-        + sandNoise(x * 0.09 + 31, y * 0.09 - 17) * 3;
-      const value = grain + clouds;
-      image.data[offset] = clampByte(232 + value);
-      image.data[offset + 1] = clampByte(218 + value);
-      image.data[offset + 2] = clampByte(194 + value);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const offset = (y * size + x) * 4;
+      const u = x / size;
+      const v = y / size;
+      // Broad mottling, smaller patches, and individual grains are deliberately
+      // low contrast. Sparse flecks suggest mineral grains without a hatch pattern.
+      const broad = periodicFbm(u, v, 3, 5, 101);
+      const medium = periodicFbm(u, v, 12, 3, 202);
+      const warmth = periodicFbm(u, v, 2, 3, 303);
+      const fleckRandom = random();
+      const fleck = fleckRandom > 0.997 ? -12 : fleckRandom < 0.002 ? 7 : 0;
+      const value = broad * 4.2 + medium * 1.6 + (random() - 0.5) * 3.2 + fleck;
+      image.data[offset] = clampByte(235 + value + warmth * 1.5);
+      image.data[offset + 1] = clampByte(224 + value * 0.92);
+      image.data[offset + 2] = clampByte(201 + value * 0.78 - warmth * 0.8);
       image.data[offset + 3] = 255;
     }
   }
   context.putImageData(image, 0, 0);
 
-  // Ripples are shading detail, not geometry. Integer frequencies make the
-  // diagonal pattern tile seamlessly; its crests are perpendicular to the
-  // world wind (0.8, 0.6), whose UV projection is (0.8, -0.6).
+  // Fine ripples are shading detail, not geometry. Their phase follows the
+  // prevailing wind, but warping and patch masks break up continuous lines.
+  // Integer frequencies keep the ripple phase periodic at the canvas edges.
   const normalCanvas = document.createElement('canvas');
-  normalCanvas.width = canvas.width;
-  normalCanvas.height = canvas.height;
+  normalCanvas.width = size;
+  normalCanvas.height = size;
   const normalContext = normalCanvas.getContext('2d');
-  const normalImage = normalContext.createImageData(canvas.width, canvas.height);
-  const heights = new Float32Array(canvas.width * canvas.height);
+  const normalImage = normalContext.createImageData(size, size);
+  const heights = new Float32Array(size * size);
   const tau = Math.PI * 2;
-  for (let y = 0; y < canvas.height; y += 1) {
-    for (let x = 0; x < canvas.width; x += 1) {
-      const u = x / canvas.width;
-      const v = y / canvas.height;
-      const phase = tau * (4 * u - 3 * v) * 6
-        + Math.sin(tau * (3 * u + 4 * v)) * 0.65;
-      heights[y * canvas.width + x] = Math.sin(phase);
+  const normalRandom = seededRandom(1991);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const u = x / size;
+      const v = y / size;
+      const warp = periodicFbm(u, v, 4, 4, 404) * 3.2
+        + periodicFbm(u, v, 12, 2, 505) * 0.8;
+      // 72/-54 is 90 cycles along the wind projection (0.8, -0.6).
+      const phase = tau * (72 * u - 54 * v) + warp;
+      const patch = periodicFbm(u, v, 3, 4, 606) * 0.5 + 0.5;
+      const rippleStrength = smoothstep(0.3, 0.72, patch);
+      const ripple = Math.sin(phase) * rippleStrength * 0.7;
+      heights[y * size + x] = ripple + (normalRandom() - 0.5) * 0.12;
     }
   }
-  for (let y = 0; y < canvas.height; y += 1) {
-    for (let x = 0; x < canvas.width; x += 1) {
-      const offset = (y * canvas.width + x) * 4;
-      const left = heights[y * canvas.width + ((x + canvas.width - 1) % canvas.width)];
-      const right = heights[y * canvas.width + ((x + 1) % canvas.width)];
-      const up = heights[((y + canvas.height - 1) % canvas.height) * canvas.width + x];
-      const down = heights[((y + 1) % canvas.height) * canvas.width + x];
-      // A small normal perturbation stands in for centimetre-high ripples.
-      const nx = -(right - left) * 1.1;
-      const ny = -(down - up) * 1.1;
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const offset = (y * size + x) * 4;
+      const left = heights[y * size + ((x + size - 1) % size)];
+      const right = heights[y * size + ((x + 1) % size)];
+      const up = heights[((y + size - 1) % size) * size + x];
+      const down = heights[((y + 1) % size) * size + x];
+      // Keep the perturbation subtle: sand should read as grains, not stripes.
+      const nx = -(right - left) * 0.38;
+      const ny = -(down - up) * 0.38;
       const length = Math.hypot(nx, ny, 1);
       normalImage.data[offset] = clampByte((nx / length * 0.5 + 0.5) * 255);
       normalImage.data[offset + 1] = clampByte((ny / length * 0.5 + 0.5) * 255);
@@ -86,10 +147,12 @@ export function createSandTexture() {
   }
   normalContext.putImageData(normalImage, 0, 0);
 
+  // Color and normal maps tile at different physical scales. This avoids a
+  // visible combined repeat while keeping grains fine enough at ground level.
   const map = makeTexture(canvas);
-  map.repeat.set(190, 190);
+  map.repeat.set(40, 40);
   const normalMap = makeTexture(normalCanvas, THREE.NoColorSpace);
-  normalMap.repeat.set(190, 190);
+  normalMap.repeat.set(120, 120);
   return { map, normalMap };
 }
 
