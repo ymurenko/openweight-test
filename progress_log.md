@@ -145,6 +145,15 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 - **[tested]** Full `npm test`: 93 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review of the marker removal and shake, and audio listening review; no browser is installed in this environment.
 
+### Ornithopter zoom, audio, dive reversal, and materials — 2027-01-01
+
+- Added mouse-wheel zoom to the ornithopter's third-person camera, with exponential scrolling, a 24-unit default, and 10–60 unit limits. Pixel, line, and page wheel deltas are normalized; walking and debug free-flight controls are unchanged.
+- Added camera-distance attenuation to startup, flight, and landing audio using the same aircraft pivot as the camera look target. The default view has unity distance gain, closer views are louder, distant views are quieter, and newly started clips retain the current attenuation. Flight playback rate remains fixed.
+- Made opposing horizontal input cancel the old heading's dive-recovery ramp and brake existing momentum before reverse thrust crosses zero. Continuing along the current heading retains the established five-second recovery ramp and 72-unit/s dive cap.
+- Reviewed the supplied dark-aircraft screenshot and inspected the real glTF: its materials are approximately 83–88% metallic without an environment map. Capped aircraft metalness at 0.2, raised roughness to at least 0.78, and reduced supported specular intensity to 0.35 to restore diffuse illumination and soften highlights without changing textures or geometry.
+- **[tested]** Full `npm test`: 96 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL review of zoom, illumination, and dive feel, and audio listening review of distance attenuation; no browser is installed in this environment.
+
 ## Verification notes
 
 ### M1 — 2026-12-29

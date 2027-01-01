@@ -22,6 +22,19 @@ export const POWERDOWN_START = START_DURATION + LIFTOFF_DURATION
 export const TAKEOFF_ALTITUDE = 8;
 export const LANDING_PROMPT_HEIGHT = 3;
 export const ORNITHOPTER_DUST_HEIGHT = 8;
+export const ORNITHOPTER_CAMERA_DISTANCE = 24;
+export const ORNITHOPTER_CAMERA_MIN_DISTANCE = 10;
+export const ORNITHOPTER_CAMERA_MAX_DISTANCE = 60;
+
+export function adjustOrnithopterCameraDistance(current, wheelDelta) {
+  const safeCurrent = Number.isFinite(current) ? current : ORNITHOPTER_CAMERA_DISTANCE;
+  const safeDelta = Number.isFinite(wheelDelta) ? THREE.MathUtils.clamp(wheelDelta, -2000, 2000) : 0;
+  return THREE.MathUtils.clamp(
+    safeCurrent * Math.exp(safeDelta * 0.001),
+    ORNITHOPTER_CAMERA_MIN_DISTANCE,
+    ORNITHOPTER_CAMERA_MAX_DISTANCE,
+  );
+}
 
 export const FLIGHT_SPEED = 36;
 const DIVE_SPEED_MULTIPLIER = 2;
@@ -788,13 +801,23 @@ export class OrnithopterVehicle {
       if (object.isSkinnedMesh) object.frustumCulled = false;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       for (const material of materials) {
-        if (material?.name !== 'MAIN.001') continue;
-        // Alpha blending lets wind particles show through the fuselage. Use
-        // opaque alpha cutout instead so the body writes depth before they render.
-        material.transparent = false;
-        material.depthWrite = true;
-        material.depthTest = true;
-        material.alphaTest = 0.5;
+        if (!material) continue;
+        // The source is highly metallic, but the scene has no environment map.
+        // Metalness therefore removes diffuse light instead of providing useful
+        // reflections. Keep a little metal while restoring readable surfaces.
+        material.metalness = Math.min(material.metalness ?? 0, 0.2);
+        material.roughness = Math.max(material.roughness ?? 0.5, 0.78);
+        if (Number.isFinite(material.specularIntensity)) {
+          material.specularIntensity = Math.min(material.specularIntensity, 0.35);
+        }
+        if (material.name === 'MAIN.001') {
+          // Alpha blending lets wind particles show through the fuselage. Use
+          // opaque alpha cutout instead so the body writes depth before they render.
+          material.transparent = false;
+          material.depthWrite = true;
+          material.depthTest = true;
+          material.alphaTest = 0.5;
+        }
         material.needsUpdate = true;
       }
     });
@@ -1468,7 +1491,25 @@ export class OrnithopterVehicle {
     const baseResponseRate = verticalInput < 0 ? 4.5 : 3;
     const responseRate = diving ? baseResponseRate * 0.5 : baseResponseRate;
     const response = 1 - Math.exp(-dt * responseRate);
-    this.velocity.lerp(targetVelocity, response);
+    const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    const targetHorizontalSpeed = Math.hypot(targetVelocity.x, targetVelocity.z);
+    const opposingHorizontalMotion = horizontalSpeed > 1e-6 && targetHorizontalSpeed > 1e-6
+      && this.velocity.x * targetVelocity.x + this.velocity.z * targetVelocity.z < 0;
+    if (opposingHorizontalMotion && dt > 0) {
+      // A direction reversal cancels the old heading's recovery ramp. Otherwise
+      // setLength() would restore the full dive speed along the new direction.
+      this.diveRecovery = null;
+    }
+    if (opposingHorizontalMotion && horizontalSpeed > 0.5) {
+      // Brake the existing momentum before applying reverse thrust. A small
+      // threshold lets the ordinary response cross zero and start moving back.
+      const retained = Math.exp(-dt * 10);
+      this.velocity.x *= retained;
+      this.velocity.z *= retained;
+      this.velocity.y += (targetVelocity.y - this.velocity.y) * response;
+    } else {
+      this.velocity.lerp(targetVelocity, response);
+    }
     if (diving) {
       // The HUD and movement both use the full velocity vector, so cap the
       // combined forward and vertical speed rather than only its XZ component.

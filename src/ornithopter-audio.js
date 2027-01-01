@@ -8,6 +8,17 @@ export const ORNITHOPTER_AUDIO_URLS = Object.freeze({
 // startup and landing recordings. Attenuate only that clip in Web Audio; the
 // source files and their playback rates remain unchanged.
 const DEFAULT_GAIN = Object.freeze({ flight: 0.5 });
+export const ORNITHOPTER_AUDIO_REFERENCE_DISTANCE = 24;
+
+// Unity gain at the default camera distance. Closer views are louder and distant
+// views fall off smoothly without the excessive boost of a pure inverse curve.
+export function ornithopterDistanceGain(distance) {
+  const safeDistance = Number.isFinite(distance)
+    ? Math.max(0, distance)
+    : ORNITHOPTER_AUDIO_REFERENCE_DISTANCE;
+  return 2 * ORNITHOPTER_AUDIO_REFERENCE_DISTANCE
+    / (safeDistance + ORNITHOPTER_AUDIO_REFERENCE_DISTANCE);
+}
 
 // One source is active at a time. The vehicle supplies the clip names and the
 // browser supplies the decoded buffers; keeping playback here makes the
@@ -17,6 +28,7 @@ export class OrnithopterAudio {
     this.context = context;
     this.buffers = buffers;
     this.current = null;
+    this.distanceGain = 1;
   }
 
   async unlock() {
@@ -37,13 +49,14 @@ export class OrnithopterAudio {
       source.buffer = buffer;
       source.loop = loop;
       source.playbackRate.value = playbackRate;
-      gainNode.gain.value = gain;
+      gainNode.gain.value = gain * this.distanceGain;
       source.connect(gainNode);
       gainNode.connect(this.context.destination);
       const clip = {
         name,
         source,
         gainNode,
+        baseGain: gain,
         buffer,
         loop,
         rate: playbackRate,
@@ -60,6 +73,12 @@ export class OrnithopterAudio {
       this.stop();
       return false;
     }
+  }
+
+  setDistance(distance) {
+    this.distanceGain = ornithopterDistanceGain(distance);
+    const clip = this.current;
+    if (clip) clip.gainNode.gain.value = clip.baseGain * this.distanceGain;
   }
 
   stop() {

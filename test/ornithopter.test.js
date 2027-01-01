@@ -5,14 +5,22 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { updatePlayerMotion } from '../src/game-logic.js';
 import { makeHarvesterHull } from '../src/harvester.js';
-import { OrnithopterAudio } from '../src/ornithopter-audio.js';
 import {
+  OrnithopterAudio,
+  ornithopterDistanceGain,
+  ORNITHOPTER_AUDIO_REFERENCE_DISTANCE,
+} from '../src/ornithopter-audio.js';
+import {
+  adjustOrnithopterCameraDistance,
   FLIGHT_SPEED,
   flightControlsFromKeys,
   normalizeOrnithopterModel,
   OrnithopterVehicle,
   ORNITHOPTER_LENGTH,
   ORNITHOPTER_DUST_HEIGHT,
+  ORNITHOPTER_CAMERA_DISTANCE,
+  ORNITHOPTER_CAMERA_MIN_DISTANCE,
+  ORNITHOPTER_CAMERA_MAX_DISTANCE,
   START_DURATION,
   LIFTOFF_DURATION,
   MAX_LANDING_TILT,
@@ -22,14 +30,16 @@ function createSourceModel() {
   const source = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.BoxGeometry(4, 2, 2),
-    new THREE.MeshStandardMaterial({ name: 'MAIN.001', transparent: true }),
+    new THREE.MeshStandardMaterial({
+      name: 'MAIN.001', transparent: true, metalness: 0.83, roughness: 0.51,
+    }),
   );
   source.add(body);
   // This large wing makes it possible to prove that it is excluded from the
   // fuselage collision hull.
   source.add(new THREE.Mesh(
     new THREE.BoxGeometry(4, 1, 20),
-    new THREE.MeshStandardMaterial({ name: 'BLADES' }),
+    new THREE.MeshStandardMaterial({ name: 'BLADES', metalness: 0.88, roughness: 0.48 }),
   ));
   const rotor = new THREE.Object3D();
   rotor.name = 'Rotor';
@@ -179,6 +189,15 @@ test('ornithopter normalization creates five stages and a fuselage-only hull', (
     assert.equal(fuselageMaterial.depthWrite, true);
     assert.equal(fuselageMaterial.depthTest, true);
     assert.equal(fuselageMaterial.alphaTest, 0.5, 'texture cutouts remain supported');
+    const adjustedMaterials = new Set();
+    vehicle.model.traverse((object) => {
+      if (object.material) adjustedMaterials.add(object.material);
+    });
+    assert.equal(adjustedMaterials.size, 2);
+    for (const material of adjustedMaterials) {
+      assert.ok(material.metalness <= 0.2, 'diffuse lighting is no longer suppressed by high metalness');
+      assert.ok(material.roughness >= 0.78, 'aircraft highlights are softer');
+    }
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
@@ -202,6 +221,38 @@ test('ornithopter audio player gives each clip exclusive ownership', () => {
   assert.equal(audio.current.name, 'landing');
   audio.stop();
   assert.equal(audio.current, null);
+});
+
+test('ornithopter scroll zoom moves the camera between bounded distances', () => {
+  const zoomedIn = adjustOrnithopterCameraDistance(ORNITHOPTER_CAMERA_DISTANCE, -120);
+  const zoomedOut = adjustOrnithopterCameraDistance(ORNITHOPTER_CAMERA_DISTANCE, 120);
+  assert.ok(zoomedIn < ORNITHOPTER_CAMERA_DISTANCE);
+  assert.ok(zoomedOut > ORNITHOPTER_CAMERA_DISTANCE);
+  assert.equal(adjustOrnithopterCameraDistance(ORNITHOPTER_CAMERA_DISTANCE, -100000),
+    ORNITHOPTER_CAMERA_MIN_DISTANCE);
+  assert.equal(adjustOrnithopterCameraDistance(ORNITHOPTER_CAMERA_DISTANCE, 100000),
+    ORNITHOPTER_CAMERA_MAX_DISTANCE);
+  assert.equal(adjustOrnithopterCameraDistance(ORNITHOPTER_CAMERA_DISTANCE, 0),
+    ORNITHOPTER_CAMERA_DISTANCE);
+});
+
+test('ornithopter audio attenuates with camera distance and applies to new clips', () => {
+  const { audio, context } = createTestAudio();
+  assert.equal(ornithopterDistanceGain(ORNITHOPTER_AUDIO_REFERENCE_DISTANCE), 1);
+  assert.ok(ornithopterDistanceGain(12) > 1, 'zooming in makes the aircraft louder');
+  assert.ok(ornithopterDistanceGain(48) < 1, 'zooming out makes it quieter');
+  assert.equal(ornithopterDistanceGain(Number.NaN), 1);
+
+  assert.equal(audio.play('flight', { loop: true }), true);
+  audio.setDistance(12);
+  const closeGain = context.gainNodes[0].gain.value;
+  assert.ok(closeGain > 0.5);
+  audio.setDistance(48);
+  assert.ok(context.gainNodes[0].gain.value < closeGain);
+  assert.equal(audio.play('start'), true);
+  assert.ok(Math.abs(context.gainNodes[1].gain.value - ornithopterDistanceGain(48)) < 1e-9,
+    'startup and landing use the same listener attenuation');
+  audio.stop();
 });
 
 test('flight audio keeps its original rate while the animation follows motion', () => {
@@ -505,6 +556,34 @@ test('ornithopter ramps from dive speed to normal speed over five seconds after 
     }
     assert.ok(Math.abs(vehicle.velocity.length() - 35) < 0.1,
       'speed reaches 35 units/s after five seconds');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('opposing input brakes dive momentum before reverse thrust', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 100, 0);
+    vehicle.playArea = 10000;
+    vehicle.velocity.set(FLIGHT_SPEED * 2, 0, 0);
+    vehicle.diveInputHeld = true;
+    vehicle.diveRecovery = { elapsed: 0, startSpeed: FLIGHT_SPEED * 2 };
+
+    vehicle.updateFlight(1 / 60, { back: true });
+    assert.ok(vehicle.velocity.x > 0, 'the first reverse-input frame still moves forward');
+    assert.ok(vehicle.velocity.x < 63, 'reverse input brakes much faster than ordinary lerp');
+    assert.equal(vehicle.diveRecovery, null,
+      'the old heading cannot restore dive speed during the reversal');
+
+    for (let frame = 1; frame < 31; frame += 1) {
+      vehicle.updateFlight(1 / 60, { back: true });
+    }
+    assert.ok(vehicle.velocity.x < 0, 'reverse thrust begins only after forward momentum is bled off');
+    assert.ok(vehicle.velocity.x > -5, 'reverse motion starts gently rather than snapping to full speed');
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
@@ -929,7 +1008,10 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
     assert.ok(hullWidth < fullWidth / 2);
     vehicle = new OrnithopterVehicle(asset, { heightAt: () => 0 });
     vehicle.model.traverse((object) => {
-      if (object.material?.name !== 'MAIN.001') return;
+      if (!object.material) return;
+      assert.ok(object.material.metalness <= 0.2);
+      assert.ok(object.material.roughness >= 0.78);
+      if (object.material.name !== 'MAIN.001') return;
       assert.equal(object.material.transparent, false);
       assert.equal(object.material.depthWrite, true);
       assert.equal(object.material.alphaTest, 0.5);

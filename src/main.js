@@ -6,8 +6,10 @@ import { createEnvironment } from './environment.js';
 import { createCrashedHarvester, loadHarvesterModel } from './harvester.js';
 import { createMountainLayers } from './mountains.js';
 import {
+  adjustOrnithopterCameraDistance,
   flightControlsFromKeys,
   loadOrnithopterModel,
+  ORNITHOPTER_CAMERA_DISTANCE,
   ORNITHOPTER_ENTER_RADIUS,
   ORNITHOPTER_LENGTH,
   LANDING_PROMPT_HEIGHT,
@@ -274,6 +276,7 @@ let yaw = 0;
 let pitch = 0;
 let ornithopterLookYaw = 0;
 let ornithopterLookPitch = -0.18;
+let ornithopterCameraDistance = ORNITHOPTER_CAMERA_DISTANCE;
 let started = false;
 let paused = false;
 let inOrnithopter = false;
@@ -383,6 +386,8 @@ function resetGame() {
   exitPending = false;
   ornithopterLookYaw = 0;
   ornithopterLookPitch = -0.18;
+  ornithopterCameraDistance = ORNITHOPTER_CAMERA_DISTANCE;
+  ornithopterAudio?.setDistance?.(ORNITHOPTER_CAMERA_DISTANCE);
   ornithopter.reset();
   setOrnithopterCollidersActive(true);
   player.position.set(0, heightAt(0, 18), 18);
@@ -462,6 +467,8 @@ function enterOrnithopter() {
   threatLabel.classList.remove('active');
   ornithopterLookYaw = 0;
   ornithopterLookPitch = -0.18;
+  ornithopterCameraDistance = ORNITHOPTER_CAMERA_DISTANCE;
+  ornithopterAudio?.setDistance?.(ORNITHOPTER_CAMERA_DISTANCE);
   yaw = ornithopter.yaw - Math.PI / 2;
   pitch = ornithopterLookPitch;
   setOrnithopterCollidersActive(false);
@@ -606,12 +613,13 @@ function updateOrnithopterCamera(dt) {
     -Math.cos(cameraYaw) * horizontal,
   );
   const target = ornithopter.cameraTarget();
-  const desired = target.clone().addScaledVector(viewForward, -24);
+  const desired = target.clone().addScaledVector(viewForward, -ornithopterCameraDistance);
   desired.y = Math.max(desired.y, heightAt(desired.x, desired.z) + 2);
   camera.position.lerp(desired, 1 - Math.exp(-dt * 4));
   camera.lookAt(target);
   yaw = cameraYaw;
   pitch = cameraPitch;
+  return target;
 }
 
 function updatePlayer(dt) {
@@ -640,7 +648,8 @@ function updatePlayer(dt) {
       updateHud();
       return;
     }
-    updateOrnithopterCamera(dt);
+    const cameraTarget = updateOrnithopterCamera(dt);
+    ornithopterAudio?.setDistance?.(camera.position.distanceTo(cameraTarget));
     updateHud();
     return;
   }
@@ -810,6 +819,14 @@ document.addEventListener('keydown', (event) => {
 });
 document.addEventListener('keyup', (event) => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
+document.addEventListener('wheel', (event) => {
+  if (!inOrnithopter || debug.freeFlight || !started || paused || event.deltaY === 0) return;
+  event.preventDefault();
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+  ornithopterCameraDistance = adjustOrnithopterCameraDistance(
+    ornithopterCameraDistance, event.deltaY * unit,
+  );
+}, { passive: false });
 document.addEventListener('mousemove', (event) => {
   if (!pointerLocked || !started || paused) return;
   if (inOrnithopter && !debug.freeFlight) {
