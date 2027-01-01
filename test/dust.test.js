@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createDustCloudTexture, DustSystem } from '../src/dust.js';
+import { SAND_BASE_COLOR } from '../src/terrain.js';
 
 test('procedural dust sprites have soft irregular alpha instead of hard dots', () => {
   const texture = createDustCloudTexture(64);
@@ -32,6 +33,8 @@ test('dust bursts expand, fade, respect terrain, and return to an empty pool', (
   try {
     dust.setViewportHeight(800);
     assert.equal(dust.material.uniforms.uScale.value, 400);
+    assert.equal(dust.material.uniforms.uColor.value.getHex(), SAND_BASE_COLOR,
+      'dust uses the terrain base sand color rather than white');
     dust.burst(new THREE.Vector3(0, 1, 0), {
       count: 4, radius: 2, speed: 5, upward: 3, size: 2, growth: 8, lifetime: 1,
     });
@@ -50,6 +53,22 @@ test('dust bursts expand, fade, respect terrain, and return to an empty pool', (
     dust.dispose();
   }
   assert.equal(scene.children.length, 0);
+});
+
+test('dust can be born in a ring at the warning-circle edge', () => {
+  const scene = new THREE.Scene();
+  const dust = new DustSystem(scene, { capacity: 32, heightAt: () => 0 });
+  try {
+    dust.emit(new THREE.Vector3(), {
+      count: 32, innerRadius: 10, radius: 12, speed: 0, upward: 0, lifetime: 10,
+    });
+    for (let index = 0; index < dust.activeCount; index += 1) {
+      const radius = Math.hypot(dust.positions[index * 3], dust.positions[index * 3 + 2]);
+      assert.ok(radius >= 10 && radius <= 12);
+    }
+  } finally {
+    dust.dispose();
+  }
 });
 
 test('the shared dust pool stays bounded when emitters overlap', () => {

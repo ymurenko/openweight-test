@@ -14,6 +14,7 @@ import {
   SANDWORM_ANIMATION_RATE,
   SANDWORM_DISAPPEARANCE_DURATION,
   SANDWORM_ERUPTION_DURATION,
+  SANDWORM_MOUTH_EMERGENCE_AGE,
   SandwormVisual,
   WARNING_DURATION,
 } from '../src/worm.js';
@@ -88,18 +89,26 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
     assert.equal(worm.group.visible, false);
     assert.equal(bursts.length, 0);
 
-    worm.update(WARNING_DURATION + 0.5);
+    assert.equal(worm.update(SANDWORM_MOUTH_EMERGENCE_AGE - 0.01), null);
+    assert.equal(bursts.length, 0, 'nothing emerges before the mouth boundary');
+    assert.equal(worm.update(SANDWORM_MOUTH_EMERGENCE_AGE), 'eruption',
+      'the mouth, dust, and burst-sound event share one boundary');
     assert.equal(worm.group.visible, true);
-    assert.equal(bursts.length, 1, 'the eruption emits one shared dust-cloud burst');
+    assert.equal(bursts.length, 2, 'the eruption emits ring and central dust layers');
     assert.equal(bursts[0][0], worm.target);
-    assert.equal(bursts[0][1].count, 72);
+    assert.equal(bursts[0][1].count, 128);
+    assert.ok(bursts[0][1].innerRadius > ATTACK_RADIUS * 0.8,
+      'the dense wall starts at the warning-circle edge');
+    assert.equal(bursts[1][1].count, 64);
+    assert.ok(bursts[1][1].size >= bursts[0][1].size,
+      'central clouds conceal the ground clipped by the worm');
     const firstHeight = worm.group.position.y;
     const modelRotation = worm.model.rotation.clone();
 
-    worm.update(WARNING_DURATION + 0.8);
+    assert.equal(worm.update(WARNING_DURATION + 0.8), null);
     assert.notEqual(worm.group.position.y, firstHeight);
     assert.deepEqual(worm.model.rotation.toArray(), modelRotation.toArray(), 'the glTF mouth/model pose stays static');
-    assert.equal(bursts.length, 1, 'subsequent frames do not duplicate the eruption cloud');
+    assert.equal(bursts.length, 2, 'subsequent frames do not duplicate the eruption cloud');
     assert.ok(bursts[0][0].toArray().every(Number.isFinite));
 
     worm.update(SANDWORM_DISAPPEARANCE_DURATION - 0.01);
@@ -109,12 +118,31 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
 
     worm.update(ATTACK_DURATION);
     assert.equal(worm.group.visible, false);
-    assert.equal(bursts.length, 1, 'cleanup does not emit another cloud');
+    assert.equal(bursts.length, 2, 'cleanup does not emit another cloud');
   } finally {
     worm.dispose();
     disposeObject(template);
   }
   assert.equal(scene.children.length, 0);
+});
+
+test('sandworm eases out as it returns into the ground', () => {
+  const scene = new THREE.Scene();
+  const template = createTemplate();
+  const worm = new SandwormVisual(scene, new THREE.Vector3(), template);
+  try {
+    for (const progress of [0.25, 0.5, 0.75]) {
+      const strikeAge = 1.5 + progress * 0.9;
+      worm.update(WARNING_DURATION + strikeAge / SANDWORM_ANIMATION_RATE);
+      const expectedRise = (1 - progress) ** 3;
+      const expectedY = worm.target.y - FULL_POP_UP_HEIGHT + expectedRise * POP_UP_HEIGHT;
+      assert.ok(Math.abs(worm.group.position.y - expectedY) < 1e-8,
+        'the return uses cubic ease-out rather than a linear drop');
+    }
+  } finally {
+    worm.dispose();
+    disposeObject(template);
+  }
 });
 
 test('each attack owns its mesh resources and can reuse the loaded template', () => {

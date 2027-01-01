@@ -1,5 +1,6 @@
 export const SOUND_EFFECT_URLS = Object.freeze({
   eruption: '/assets/sandworm_eruption.wav',
+  burst: '/assets/sandworm_burst.wav',
   wind: '/assets/wind_ambiance.wav',
   walk: '/assets/footsteps_walk_loop.wav',
   run: '/assets/footsteps_run_loop.wav',
@@ -17,6 +18,11 @@ const ERUPTION_REFERENCE_DISTANCE = 40;
 export function eruptionDistanceGain(distance) {
   const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0;
   return ERUPTION_GAIN / (1 + safeDistance / ERUPTION_REFERENCE_DISTANCE);
+}
+
+export function burstDistanceGain(distance) {
+  const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0;
+  return 1 / (1 + safeDistance / ERUPTION_REFERENCE_DISTANCE);
 }
 
 function disconnectClip(clip) {
@@ -136,8 +142,15 @@ export class Soundscape {
     this.setGain('eruption', eruptionDistanceGain(distance));
   }
 
+  playSandwormBurst({ distance = 0 } = {}) {
+    const clip = this.play('burst');
+    this.setGain('burst', burstDistanceGain(distance));
+    return clip;
+  }
+
   reset() {
     this.stop('eruption');
+    this.stop('burst');
     this.stopFootsteps();
     this.setGain('wind', 1);
   }

@@ -511,6 +511,56 @@ test('ornithopter ramps from dive speed to normal speed over five seconds after 
   }
 });
 
+test('releasing forward input removes dive momentum and dives only work with W', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  const resetFlight = () => {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 100, 0);
+    vehicle.velocity.set(0, 0, 0);
+    vehicle.pitch = 0;
+    vehicle.diveActive = false;
+    vehicle.diveInputHeld = false;
+    vehicle.diveRecovery = null;
+  };
+  try {
+    resetFlight();
+    for (let frame = 0; frame < 180; frame += 1) {
+      vehicle.updateFlight(1 / 60, { forward: true, down: true });
+    }
+    assert.equal(vehicle.diveActive, true);
+    assert.ok(Math.hypot(vehicle.velocity.x, vehicle.velocity.z) > FLIGHT_SPEED * 1.8);
+
+    vehicle.updateFlight(1 / 60, {});
+    assert.equal(vehicle.diveActive, false);
+    assert.equal(vehicle.diveRecovery, null);
+    assert.equal(vehicle.velocity.x, 0, 'forward dive momentum stops immediately');
+    assert.equal(vehicle.velocity.z, 0, 'no sideways dive drift remains');
+    const stoppedPosition = vehicle.position.clone();
+    for (let frame = 0; frame < 60; frame += 1) vehicle.updateFlight(1 / 60, {});
+    assert.ok(vehicle.position.distanceTo(stoppedPosition) < 20,
+      'only vertical motion remains after the dive input is released');
+    assert.equal(Math.hypot(vehicle.velocity.x, vehicle.velocity.z), 0);
+
+    for (const controls of [
+      { down: true },
+      { back: true, down: true },
+      { forward: true, back: true, down: true },
+      { left: true, down: true },
+      { right: true, down: true },
+    ]) {
+      resetFlight();
+      for (let frame = 0; frame < 30; frame += 1) vehicle.updateFlight(1 / 60, controls);
+      assert.equal(vehicle.diveActive, false, 'Shift alone cannot start a dive');
+      assert.ok(Math.hypot(vehicle.velocity.x, vehicle.velocity.z) <= FLIGHT_SPEED * 1.01,
+        'non-forward input cannot gain dive speed');
+    }
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
 test('ornithopter strafes with A/D while hovering and turns when W or S is held', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
@@ -942,6 +992,18 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
     vehicle.update(LIFTOFF_DURATION, {});
     assert.equal(vehicle.mode, 'flying');
     assert.ok(vehicle.position.y - vehicle.takeoffGround > 7.9);
+    const dustEmissions = [];
+    vehicle.dust = { emit: (position) => dustEmissions.push(position.clone()) };
+    vehicle.altitudeAboveGround = () => 2;
+    vehicle.updateDust(1);
+    assert.equal(dustEmissions.length, 4, 'the real animated wings provide four dust emitters');
+    const inverse = vehicle.group.matrixWorld.clone().invert();
+    for (const position of dustEmissions) {
+      const local = position.clone().applyMatrix4(inverse);
+      assert.ok(local.toArray().every(Number.isFinite));
+      assert.ok(Math.abs(local.z) > asset.bodyBounds.max.z,
+        'real-aircraft dust remains outboard of the fuselage');
+    }
   } finally {
     if (previousProgressEvent === undefined) delete globalThis.ProgressEvent;
     else globalThis.ProgressEvent = previousProgressEvent;
@@ -964,9 +1026,21 @@ test('ornithopter dust follows liftoff, touchdown, and low-altitude flight only'
     vehicle.mode = 'flying';
     vehicle.position.set(0, 2, 0);
     vehicle.update(0.5);
-    assert.ok(emissions.length > 0, 'low flying emits rotor-wash clouds');
-    assert.ok(emissions[0].options.count > 0);
-    assert.equal(emissions[0].position.y, 0.2);
+    assert.equal(emissions.length, 4, 'each wing has inner and tip emitters');
+    assert.ok(emissions.every((emission) => emission.options.count > 0));
+    assert.ok(emissions.every((emission) => emission.position.y === 0.2));
+    const inverse = vehicle.group.matrixWorld.clone().invert();
+    for (let index = 0; index < emissions.length; index += 2) {
+      const inner = emissions[index].position.clone().applyMatrix4(inverse);
+      const tip = emissions[index + 1].position.clone().applyMatrix4(inverse);
+      assert.ok(Math.abs(inner.z) > vehicle.bodyBounds.max.z,
+        'inner-wing dust stays outboard of the fuselage');
+      assert.ok(Math.abs(tip.z) > Math.abs(inner.z), 'tip dust is farther outboard');
+      assert.ok(emissions[index + 1].options.size > emissions[index].options.size,
+        'wing-tip clouds are bigger than inner-wing clouds');
+      assert.ok(emissions[index + 1].options.count > emissions[index].options.count,
+        'wing tips receive more particles');
+    }
 
     const lowEmissionCount = emissions.length;
     vehicle.altitudeAboveGround = () => ORNITHOPTER_DUST_HEIGHT + 1;

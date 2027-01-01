@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, seededRandom } from './terrain.js';
+import { heightAt, SAND_BASE_COLOR, seededRandom } from './terrain.js';
 
 const TAU = Math.PI * 2;
 const DEFAULT_CAPACITY = 320;
@@ -125,6 +125,7 @@ export class DustSystem {
     heightAt: sampleHeight = heightAt,
     random = seededRandom(8128),
     texture = createDustCloudTexture(),
+    color = SAND_BASE_COLOR,
   } = {}) {
     this.scene = scene;
     this.heightAt = sampleHeight;
@@ -160,7 +161,7 @@ export class DustSystem {
     this.texture = texture;
     const uniforms = THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
     uniforms.uMap = { value: texture };
-    uniforms.uColor = { value: new THREE.Color(0xd8b58a) };
+    uniforms.uColor = { value: new THREE.Color(color) };
     uniforms.uScale = { value: 1 };
     this.material = new THREE.ShaderMaterial({
       uniforms,
@@ -186,6 +187,7 @@ export class DustSystem {
   spawn(position, {
     count = 1,
     radius = 2,
+    innerRadius = 0,
     speed = 4,
     upward = 2,
     size = 3,
@@ -199,7 +201,8 @@ export class DustSystem {
       this.cursor = (this.cursor + 1) % this.capacity;
       if (!particle.active) this.activeCount += 1;
       const angle = this.random() * TAU;
-      const radial = Math.sqrt(this.random()) * radius;
+      const inner = Math.max(0, Math.min(innerRadius, radius));
+      const radial = inner + Math.sqrt(this.random()) * (radius - inner);
       const velocity = speed * (0.35 + this.random() * 0.65);
       particle.active = true;
       particle.age = 0;

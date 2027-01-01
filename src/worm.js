@@ -16,6 +16,7 @@ export const WARNING_DURATION = BASE_WARNING_DURATION / SANDWORM_ANIMATION_RATE;
 export const SANDWORM_ERUPTION_DURATION = 12;
 export const SANDWORM_ERUPTION_TAIL_DURATION = 3;
 export const SANDWORM_DISAPPEARANCE_DURATION = WARNING_DURATION + 2.4 / SANDWORM_ANIMATION_RATE;
+export const SANDWORM_MOUTH_EMERGENCE_AGE = WARNING_DURATION + 0.2 / SANDWORM_ANIMATION_RATE;
 export const ERUPTION_PLAYBACK_DURATION = SANDWORM_DISAPPEARANCE_DURATION
   + SANDWORM_ERUPTION_TAIL_DURATION;
 export const ERUPTION_PLAYBACK_RATE = SANDWORM_ERUPTION_DURATION / ERUPTION_PLAYBACK_DURATION;
@@ -178,21 +179,36 @@ export class SandwormVisual {
 
     if (isWarning) {
       this.group.visible = false;
-      return;
+      return null;
     }
 
     const strikeAge = animationAge - BASE_WARNING_DURATION;
-    if (strikeAge >= 0.2 && !this.dustEmitted) {
+    const emerged = age >= SANDWORM_MOUTH_EMERGENCE_AGE;
+    const emitEruption = emerged && !this.dustEmitted;
+    if (emitEruption) {
       this.dustEmitted = true;
+      // Start a dense wall at the warning ring, then fill the central clip area
+      // with larger, opaque clouds so no bare ground shows through the worm.
       this.dust?.burst(this.target, {
-        count: 72,
-        radius: ATTACK_RADIUS * 0.5,
-        speed: 18,
-        upward: 8,
-        size: 6,
-        growth: 18,
+        count: 128,
+        innerRadius: ATTACK_RADIUS * 0.82,
+        radius: ATTACK_RADIUS * 1.05,
+        speed: 20,
+        upward: 10,
+        size: 14,
+        growth: 20,
+        lifetime: 5.5,
+        opacity: 0.72,
+      });
+      this.dust?.burst(this.target, {
+        count: 64,
+        radius: ATTACK_RADIUS * 0.38,
+        speed: 8,
+        upward: 5,
+        size: 16,
+        growth: 22,
         lifetime: 5,
-        opacity: 0.5,
+        opacity: 0.82,
       });
     }
 
@@ -200,10 +216,15 @@ export class SandwormVisual {
     if (strikeAge < 0.2) rise = 0;
     else if (strikeAge < 0.8) rise = easeOut((strikeAge - 0.2) / 0.6);
     else if (strikeAge < 1.5) rise = 1;
-    else rise = Math.max(0, 1 - (strikeAge - 1.5) / 0.9);
+    else {
+      const returnProgress = Math.min(1, (strikeAge - 1.5) / 0.9);
+      // Cubic ease-out: the worm starts descending promptly, then slows as the
+      // mouth settles back into the sand instead of stopping abruptly.
+      rise = (1 - returnProgress) ** 3;
+    }
     // Use the real-time boundary directly so floating-point animation time
     // cannot leave the popup visible for one extra frame at disappearance.
-    this.group.visible = strikeAge >= 0.2 && age < SANDWORM_DISAPPEARANCE_DURATION;
+    this.group.visible = emerged && age < SANDWORM_DISAPPEARANCE_DURATION;
     this.group.position.y = this.target.y - FULL_POP_UP_HEIGHT + rise * POP_UP_HEIGHT;
     this.group.rotation.y = Math.sin(strikeAge * 1.4) * 0.08;
     this.group.rotation.z = Math.sin(strikeAge * 5) * 0.025 * rise;
@@ -212,6 +233,7 @@ export class SandwormVisual {
     this.warning.visible = strikeAge < 0.35;
     this.ring.material.opacity = Math.max(0, 0.9 - strikeAge * 2);
     this.innerRing.material.opacity = Math.max(0, 0.9 - strikeAge * 2);
+    return emitEruption ? 'eruption' : null;
   }
 
   dispose() {

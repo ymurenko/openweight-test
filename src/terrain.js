@@ -16,6 +16,7 @@ const detailNoise = createNoise2D(seededRandom(991));
 // All near-field dunes and their ripple normals share this prevailing wind.
 // The windward slope rises along +WIND_DIRECTION; the slip face looks downwind.
 export const WIND_DIRECTION = Object.freeze({ x: 0.8, z: 0.6 });
+export const SAND_BASE_COLOR = 0xb29a78;
 const DEGREE = Math.PI / 180;
 
 // Broad, low ridges give the non-mountain horizon a different silhouette.
@@ -207,7 +208,7 @@ export function createTerrain(textures = {}) {
   geometry.computeVertexNormals();
 
   const colors = [];
-  const lowSand = new THREE.Color(0xb29a78);
+  const lowSand = new THREE.Color(SAND_BASE_COLOR);
   const highSand = new THREE.Color(0xe2cda6);
   const troughSand = new THREE.Color(0x8b7965);
   const patchSand = new THREE.Color(0xd8c7a8);

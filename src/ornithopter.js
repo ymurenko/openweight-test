@@ -759,7 +759,8 @@ export class OrnithopterVehicle {
     this.audio = audio;
     this.dust = dust;
     this.dustEmission = 0;
-    this.dustPosition = new THREE.Vector3();
+    this.dustInnerPosition = new THREE.Vector3();
+    this.dustTipPosition = new THREE.Vector3();
     this.heightAt = sampleHeight;
     this.playArea = playArea;
     this.worldColliders = worldColliders ?? colliders;
@@ -829,6 +830,7 @@ export class OrnithopterVehicle {
     this.velocity.set(0, 0, 0);
     this.diveRecovery = null;
     this.diveInputHeld = false;
+    this.diveActive = false;
     const spawn = this.findSafeParkingPose();
     this.spawnPose = spawn;
     this.position.set(spawn.x, spawn.y, spawn.z);
@@ -1353,6 +1355,7 @@ export class OrnithopterVehicle {
     this.velocity.set(0, 0, 0);
     this.diveRecovery = null;
     this.diveInputHeld = false;
+    this.diveActive = false;
     this.landingPending = false;
     try {
       const unlocking = this.audio?.unlock?.();
@@ -1383,6 +1386,7 @@ export class OrnithopterVehicle {
     this.velocity.set(0, 0, 0);
     this.diveRecovery = null;
     this.diveInputHeld = false;
+    this.diveActive = false;
     this.mode = 'touchdown';
     this.elapsed = 0;
     // Keep the flight loop and its animation running until the current audio
@@ -1427,11 +1431,24 @@ export class OrnithopterVehicle {
     const turn = strafing ? 0 : turnInput;
     this.yaw += turn * TURN_SPEED * dt;
 
-    // Start the timed recovery on the Shift release frame, rather than waiting
-    // for downward momentum to dissipate. Pressing Shift again cancels it.
-    const diveReleased = this.diveInputHeld && !controls.down;
-    if (controls.down) this.diveRecovery = null;
-    if (diveReleased) {
+    // A dive is exclusively forward W + Shift. Releasing W during (or during
+    // recovery from) a dive cancels that momentum instead of preserving it as
+    // sideways or forward drift. Vertical descent remains available separately.
+    const wasDiving = this.diveActive;
+    this.diveActive = Boolean(controls.forward && !controls.back && controls.down);
+    const diveMomentumReleased = !controls.forward && (wasDiving || this.diveRecovery);
+    if (diveMomentumReleased) {
+      this.diveRecovery = null;
+      this.velocity.x = 0;
+      this.velocity.z = 0;
+    }
+
+    // With W held, Shift release starts the established timed recovery. Pressing
+    // Shift again cancels it; releasing W takes the immediate path above.
+    const diveReleased = this.diveInputHeld && !controls.down
+      && controls.forward && !controls.back;
+    if (controls.down || diveMomentumReleased) this.diveRecovery = null;
+    if (diveReleased && !diveMomentumReleased) {
       const startSpeed = Math.min(this.velocity.length(), MAX_DIVE_SPEED);
       this.diveRecovery = startSpeed > DIVE_RECOVERY_END_SPEED
         ? { elapsed: 0, startSpeed }
@@ -1440,15 +1457,17 @@ export class OrnithopterVehicle {
     this.diveInputHeld = Boolean(controls.down);
 
     const forward = this.forwardVector();
-    const diving = verticalInput < 0 || this.velocity.y < -0.01;
+    const diving = this.diveActive;
     // An active dive accelerates smoothly toward twice the normal flight speed.
     // Outside a dive, retain the established pitch-dependent climb/descent
     // airspeed response; Shift release uses the timed recovery ramp below.
-    const airspeedFactor = diving
-      ? DIVE_SPEED_MULTIPLIER
-      : this.pitch < 0
-        ? THREE.MathUtils.clamp(1 - this.pitch * 1.8, 1, 1.6)
-        : THREE.MathUtils.clamp(1 - this.pitch * 0.9, 0.75, 1);
+    const airspeedFactor = !controls.forward
+      ? 1
+      : diving
+        ? DIVE_SPEED_MULTIPLIER
+        : this.pitch < 0
+          ? THREE.MathUtils.clamp(1 - this.pitch * 1.8, 1, 1.6)
+          : THREE.MathUtils.clamp(1 - this.pitch * 0.9, 0.75, 1);
     const targetVelocity = forward.multiplyScalar(
       forwardInput * FLIGHT_SPEED * airspeedFactor,
     );
@@ -1511,6 +1530,41 @@ export class OrnithopterVehicle {
     this.updateCollider();
   }
 
+  wingDustPosition(side, atTip, target) {
+    const box = this.localWingBoxes.find((candidate) => candidate.side === side);
+    if (!box) return null;
+    const tipZ = side === 0 ? box.min.z : box.max.z;
+    const hubZ = side === 0 ? box.max.z : box.min.z;
+    // Stay outboard of the fuselage. The inner-wing puff is smaller; the
+    // outboard puff sits close to the measured animated wing tip.
+    const span = atTip ? 0.92 : 0.55;
+    target.set(
+      (box.min.x + box.max.x) * 0.5,
+      0,
+      THREE.MathUtils.lerp(hubZ, tipZ, span),
+    ).applyMatrix4(this.group.matrixWorld);
+    target.y = this.heightAt(target.x, target.z) + 0.2;
+    return target;
+  }
+
+  emitWingDust(side, count, atTip, intensity) {
+    if (count < 1) return;
+    const position = this.wingDustPosition(side, atTip, atTip
+      ? this.dustTipPosition
+      : this.dustInnerPosition);
+    if (!position) return;
+    this.dust.emit(position, {
+      count,
+      radius: atTip ? 2.8 : 1.6,
+      speed: 3 + intensity * 4,
+      upward: 1.5 + intensity * 2,
+      size: atTip ? 4.5 + intensity * 2.5 : 2 + intensity,
+      growth: atTip ? 10 + intensity * 4 : 6 + intensity * 3,
+      lifetime: 3.2,
+      opacity: 0.18 + intensity * 0.12,
+    });
+  }
+
   updateDust(dt) {
     if (!this.dust || dt <= 0) return;
     const animationPhase = this.mode === 'liftoff' || this.mode === 'touchdown';
@@ -1534,27 +1588,18 @@ export class OrnithopterVehicle {
       return;
     }
 
-    // Rotor wash collects behind and beneath the aircraft, close to the sand.
-    // Fractional emission is retained between frames for smooth frame rates.
+    // Rotor wash is restricted to both wings, close to the sand. Fractional
+    // emission is retained between frames for smooth frame rates.
     this.dustEmission += dt * (12 + 32 * intensity);
     const count = Math.floor(this.dustEmission);
     if (count < 1) return;
     this.dustEmission -= count;
-    const forwardX = Math.cos(this.yaw);
-    const forwardZ = -Math.sin(this.yaw);
-    const x = this.position.x - forwardX * 3;
-    const z = this.position.z - forwardZ * 3;
-    this.dustPosition.set(x, this.heightAt(x, z) + 0.2, z);
-    this.dust.emit(this.dustPosition, {
-      count,
-      radius: 3 + intensity * 3,
-      speed: 3 + intensity * 4,
-      upward: 1.5 + intensity * 2,
-      size: 2.5 + intensity * 1.5,
-      growth: 6 + intensity * 3,
-      lifetime: 3.2,
-      opacity: 0.18 + intensity * 0.12,
-    });
+    for (let side = 0; side < 2; side += 1) {
+      const sideCount = Math.floor(count / 2) + (side === count % 2 ? 1 : 0);
+      const tipCount = Math.ceil(sideCount * 0.6);
+      this.emitWingDust(side, sideCount - tipCount, false, intensity);
+      this.emitWingDust(side, tipCount, true, intensity);
+    }
   }
 
   update(dt, controls = {}) {

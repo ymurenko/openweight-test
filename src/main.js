@@ -366,6 +366,7 @@ function clearAttacks() {
   for (const attack of attacks) attack.visual.dispose();
   attacks.length = 0;
   soundscape?.stop('eruption');
+  soundscape?.stop('burst');
 }
 
 function resetGame() {
@@ -559,7 +560,12 @@ function updateAttacks(dt) {
   for (let index = attacks.length - 1; index >= 0; index -= 1) {
     const attack = attacks[index];
     attack.age += dt;
-    attack.visual.update(attack.age);
+    const eruptionEvent = attack.visual.update(attack.age);
+    if (eruptionEvent === 'eruption') {
+      soundscape?.playSandwormBurst({
+        distance: horizontalDistance(player.position, attack.visual.target),
+      });
+    }
     soundscape?.setEruptionDistance(horizontalDistance(player.position, attack.visual.target));
     if (!attack.struck && attack.age >= WARNING_DURATION) {
       attack.struck = true;

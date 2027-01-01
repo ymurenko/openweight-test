@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   ERUPTION_GAIN,
   FOOTSTEP_GAIN,
+  SOUND_EFFECT_URLS,
   Soundscape,
+  burstDistanceGain,
   eruptionDistanceGain,
 } from '../src/soundscape.js';
 
@@ -44,7 +46,7 @@ class FakeAudioContext {
 function createSoundscape() {
   const context = new FakeAudioContext();
   const buffers = Object.fromEntries(
-    ['eruption', 'wind', 'walk', 'run'].map((name) => [name, { duration: 12 }]),
+    ['eruption', 'burst', 'wind', 'walk', 'run'].map((name) => [name, { duration: 12 }]),
   );
   return { audio: new Soundscape(context, buffers), context };
 }
@@ -105,6 +107,21 @@ test('eruption gain falls with listener distance and can be stopped', () => {
   audio.stop('eruption');
   assert.equal(clip.source.stopped, true);
   assert.equal(audio.clips.has('eruption'), false);
+});
+
+test('sandworm burst plays at mouth emergence with distance attenuation', () => {
+  const { audio, context } = createSoundscape();
+  assert.equal(SOUND_EFFECT_URLS.burst, '/assets/sandworm_burst.wav');
+  const clip = audio.playSandwormBurst({ distance: 40 });
+  assert.equal(clip.name, 'burst');
+  assert.equal(clip.source.started, true);
+  assert.equal(clip.gainNode.gain.value, 0.5);
+  assert.equal(burstDistanceGain(80), 1 / 3);
+  audio.playEruption();
+  audio.reset();
+  assert.equal(clip.source.stopped, true, 'reset cancels an active mouth-burst sound');
+  assert.equal(audio.clips.has('burst'), false);
+  assert.equal(context.sources.length, 2);
 });
 
 test('natural sound completion releases the channel without stopping it', () => {
