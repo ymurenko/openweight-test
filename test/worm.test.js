@@ -17,6 +17,7 @@ import {
   SANDWORM_MOUTH_EMERGENCE_AGE,
   SandwormVisual,
   WARNING_DURATION,
+  sandwormShakeIntensity,
 } from '../src/worm.js';
 
 function createSourceModel() {
@@ -43,7 +44,7 @@ function disposeObject(root) {
   materials.forEach((material) => material.dispose());
 }
 
-test('glTF sandworm and its strike area are 1.5 times the previous popup', () => {
+test('glTF sandworm and its footprint are 1.5 times the previous popup', () => {
   const template = createTemplate();
   try {
     template.updateMatrixWorld(true);
@@ -70,9 +71,8 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
   const dust = { burst: (...args) => bursts.push(args) };
   const worm = new SandwormVisual(scene, new THREE.Vector3(0, 0, 0), template, dust);
   try {
-    assert.equal(scene.children.length, 2);
-    assert.equal(worm.ring.geometry.parameters.outerRadius, ATTACK_RADIUS);
-    assert.equal(worm.disk.geometry.parameters.radius, ATTACK_RADIUS);
+    assert.equal(scene.children.length, 1, 'only the worm group is added; no warning circle exists');
+    assert.equal(worm.warning, undefined);
     assert.ok(worm.model.getObjectByProperty('isMesh', true));
     assert.ok(Math.abs(POP_UP_HEIGHT / FULL_POP_UP_HEIGHT - 0.31) < 1e-6);
     assert.equal(SANDWORM_ANIMATION_RATE, 0.5);
@@ -85,8 +85,7 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
     assert.ok(Math.abs(ATTACK_DURATION - SANDWORM_DISAPPEARANCE_DURATION - 1.2) < 1e-10);
 
     worm.update(0);
-    assert.equal(worm.warning.visible, true);
-    assert.equal(worm.group.visible, false);
+    assert.equal(worm.group.visible, false, 'the warning text remains in the HUD without a ground marker');
     assert.equal(bursts.length, 0);
 
     assert.equal(worm.update(SANDWORM_MOUTH_EMERGENCE_AGE - 0.01), null);
@@ -98,7 +97,7 @@ test('sandworm keeps warning, pop-up, dust, and cleanup behavior with glTF clone
     assert.equal(bursts[0][0], worm.target);
     assert.equal(bursts[0][1].count, 192);
     assert.ok(bursts[0][1].innerRadius > ATTACK_RADIUS * 0.8,
-      'the dense wall starts at the warning-circle edge');
+      'the dense wall starts at the footprint edge');
     assert.equal(bursts[1][1].count, 96);
     assert.ok(bursts[1][1].radius >= ATTACK_RADIUS * 0.9,
       'central clouds cover the complete body footprint');
@@ -184,6 +183,21 @@ test('sandworm emits footprint dust during its slowed return and stops undergrou
     worm.dispose();
     disposeObject(template);
   }
+});
+
+test('sandworm shake is gentle at audio start, peaks at emergence, and ends with the worm', () => {
+  assert.equal(sandwormShakeIntensity(0, 0), 0);
+  const early = sandwormShakeIntensity(1, 0);
+  assert.ok(early > 0 && early < 0.2, 'the warning rumble starts gently');
+  const peak = sandwormShakeIntensity(SANDWORM_MOUTH_EMERGENCE_AGE, 0);
+  assert.equal(peak, 1, 'the mouth-emergence audio event has the largest shake');
+  assert.ok(sandwormShakeIntensity(SANDWORM_MOUTH_EMERGENCE_AGE + 0.1, 0) < peak);
+  const settled = sandwormShakeIntensity(SANDWORM_MOUTH_EMERGENCE_AGE + 2, 0);
+  assert.ok(settled > 0 && settled < 0.2, 'the impact settles into a gentle shake');
+  assert.equal(sandwormShakeIntensity(SANDWORM_DISAPPEARANCE_DURATION, 0), 0);
+  assert.equal(sandwormShakeIntensity(SANDWORM_DISAPPEARANCE_DURATION + 1, 0), 0);
+  assert.ok(sandwormShakeIntensity(8, 80) < sandwormShakeIntensity(8, 0),
+    'distance attenuates the shake');
 });
 
 test('each attack owns its mesh resources and can reuse the loaded template', () => {

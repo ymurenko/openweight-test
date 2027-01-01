@@ -52,6 +52,7 @@ import {
   SandwormVisual,
   WARNING_DURATION,
   ERUPTION_PLAYBACK_RATE,
+  sandwormShakeIntensity,
 } from './worm.js';
 
 const canvas = document.querySelector('#world');
@@ -285,7 +286,7 @@ let messageTimer = 0;
 let walkTime = 0;
 let ambientTime = 0;
 let damageFlashTimer = 0;
-let cameraShake = 0;
+let sandwormCameraShake = 0;
 const debug = { freeFlight: false, coordinates: false, collisions: false };
 const debugCameraPosition = new THREE.Vector3();
 let screenshotRequested = false;
@@ -367,6 +368,7 @@ function clearAttacks() {
   attacks.length = 0;
   soundscape?.stop('eruption');
   soundscape?.stop('burst');
+  sandwormCameraShake = 0;
 }
 
 function resetGame() {
@@ -394,7 +396,7 @@ function resetGame() {
   survivedAttacks = 0;
   messageTimer = 0;
   damageFlashTimer = 0;
-  cameraShake = 0;
+  sandwormCameraShake = 0;
   damageFlash.style.opacity = '0';
   keys.clear();
   threatLabel.textContent = '';
@@ -434,6 +436,7 @@ function endGame() {
   exitPending = false;
   gameOver = true;
   paused = false;
+  sandwormCameraShake = 0;
   soundscape?.reset();
   syncAudio();
   keys.clear();
@@ -518,7 +521,6 @@ function damagePlayer(amount) {
   if (inOrnithopter || debug.freeFlight) return;
   player.health = Math.max(0, player.health - amount);
   damageFlashTimer = 0.5;
-  cameraShake = Math.max(cameraShake, 0.35);
   updateHud();
   if (player.health === 0) endGame();
   else showMessage('CAUGHT IN THE SAND — KEEP MOVING', 2.5);
@@ -536,16 +538,13 @@ function threatDirection(attack) {
 }
 
 function updateAttacks(dt) {
-  if (debug.freeFlight) {
+  if (debug.freeFlight || inOrnithopter) {
+    sandwormCameraShake = 0;
     threatLabel.textContent = '';
     threatLabel.classList.remove('active');
     return;
   }
-  if (inOrnithopter) {
-    threatLabel.textContent = '';
-    threatLabel.classList.remove('active');
-    return;
-  }
+  sandwormCameraShake = 0;
   if (player.moving && attacks.length === 0) {
     // Only new attacks are suppressed while standing still. An attack that
     // already started continues its warning, eruption, damage, and cleanup.
@@ -561,17 +560,14 @@ function updateAttacks(dt) {
     const attack = attacks[index];
     attack.age += dt;
     const eruptionEvent = attack.visual.update(attack.age);
+    const distance = horizontalDistance(player.position, attack.visual.target);
     if (eruptionEvent === 'eruption') {
-      soundscape?.playSandwormBurst({
-        distance: horizontalDistance(player.position, attack.visual.target),
-      });
+      soundscape?.playSandwormBurst({ distance });
     }
-    soundscape?.setEruptionDistance(horizontalDistance(player.position, attack.visual.target));
+    soundscape?.setEruptionDistance(distance);
     if (!attack.struck && attack.age >= WARNING_DURATION) {
       attack.struck = true;
       debris.spawn(attack.visual.target);
-      const distance = horizontalDistance(player.position, attack.target);
-      cameraShake = Math.max(cameraShake, distance < 20 ? 0.28 : 0.08);
       const hit = attackHitsPlayer(player.position, attack.target, ATTACK_RADIUS)
         && attackHasLineOfSight(player.position, attack.visual.target, rockColliders);
       if (hit) {
@@ -582,6 +578,9 @@ function updateAttacks(dt) {
         updateHud();
       }
     }
+    sandwormCameraShake = Math.max(
+      sandwormCameraShake, sandwormShakeIntensity(attack.age, distance),
+    );
     if (attack.age >= ATTACK_DURATION) {
       attack.visual.dispose();
       attacks.splice(index, 1);
@@ -613,13 +612,6 @@ function updateOrnithopterCamera(dt) {
   camera.lookAt(target);
   yaw = cameraYaw;
   pitch = cameraPitch;
-  if (cameraShake > 0) {
-    camera.position.x += Math.sin(ambientTime * 73) * cameraShake * 0.18;
-    camera.position.y += Math.cos(ambientTime * 91) * cameraShake * 0.12;
-    camera.position.z += Math.sin(ambientTime * 67) * cameraShake * 0.18;
-    camera.rotation.z += Math.sin(ambientTime * 60) * cameraShake * 0.015;
-    cameraShake = Math.max(0, cameraShake - dt);
-  }
 }
 
 function updatePlayer(dt) {
@@ -676,12 +668,11 @@ function updatePlayer(dt) {
   camera.position.set(player.position.x, player.position.y + 1.7 + bob, player.position.z);
   camera.rotation.x = pitch;
   camera.rotation.y = yaw;
-  if (cameraShake > 0) {
-    camera.position.x += Math.sin(ambientTime * 73) * cameraShake * 0.18;
-    camera.position.y += Math.cos(ambientTime * 91) * cameraShake * 0.12;
-    camera.position.z += Math.sin(ambientTime * 67) * cameraShake * 0.18;
-    camera.rotation.z = Math.sin(ambientTime * 60) * cameraShake * 0.015;
-    cameraShake = Math.max(0, cameraShake - dt);
+  if (sandwormCameraShake > 0) {
+    camera.position.x += Math.sin(ambientTime * 73) * sandwormCameraShake * 0.18;
+    camera.position.y += Math.cos(ambientTime * 91) * sandwormCameraShake * 0.12;
+    camera.position.z += Math.sin(ambientTime * 67) * sandwormCameraShake * 0.18;
+    camera.rotation.z = Math.sin(ambientTime * 60) * sandwormCameraShake * 0.015;
   } else {
     camera.rotation.z = 0;
   }

@@ -137,6 +137,14 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 - **[tested]** Full `npm test`: 92 passed, 0 failed. Focused worm/dust tests: 11 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review of the denser dust and return curve; no browser is installed in this environment.
 
+### Warning marker and attack shake — 2027-01-01
+
+- Removed the sandworm's ground warning rings and disk while retaining the directional HUD warning text.
+- Kept the established one-shot attack-radius and line-of-sight damage behavior; the attempted mesh-collision/BVH changes were reverted.
+- Added distance-attenuated on-foot camera shake: gentle with the eruption audio, a peak at the 6.8-second mouth burst, a gradual settle, and zero intensity at the 13.0-second disappearance. Ornithopter and debug free-flight cameras do not receive it.
+- **[tested]** Full `npm test`: 93 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review of the marker removal and shake, and audio listening review; no browser is installed in this environment.
+
 ## Verification notes
 
 ### M1 — 2026-12-29

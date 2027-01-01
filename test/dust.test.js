@@ -55,7 +55,7 @@ test('dust bursts expand, fade, respect terrain, and return to an empty pool', (
   assert.equal(scene.children.length, 0);
 });
 
-test('dust can be born in a ring at the warning-circle edge', () => {
+test('dust can be born in a ring at the footprint edge', () => {
   const scene = new THREE.Scene();
   const dust = new DustSystem(scene, { capacity: 32, heightAt: () => 0 });
   try {

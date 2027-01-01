@@ -38,6 +38,34 @@ export const POP_UP_HEIGHT = FULL_POP_UP_HEIGHT * 0.31;
 export const SANDWORM_MODEL_URL = '/assets/sandworm/scene.gltf';
 
 const BODY_HEIGHT = 28 * POPUP_SCALE;
+const SHAKE_REFERENCE_DISTANCE = 40;
+const SHAKE_GENTLE_INTENSITY = 0.08;
+const SHAKE_SETTLED_INTENSITY = 0.18;
+const SHAKE_SETTLE_DURATION = 1.2;
+
+// The eruption audio starts with the attack. Keep a small rumble during the
+// warning, hit hard on the mouth-emergence event, then settle and fade to zero
+// exactly when the visible worm disappears.
+export function sandwormShakeIntensity(age, distance) {
+  if (!Number.isFinite(age) || age < 0 || age >= SANDWORM_DISAPPEARANCE_DURATION) return 0;
+  const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0;
+  const attenuation = 1 / (1 + safeDistance / SHAKE_REFERENCE_DISTANCE);
+  if (age < SANDWORM_MOUTH_EMERGENCE_AGE) {
+    const progress = Math.min(1, age / 1.5);
+    const fadeIn = progress * progress * (3 - 2 * progress);
+    return SHAKE_GENTLE_INTENSITY * fadeIn * attenuation;
+  }
+  const sincePeak = age - SANDWORM_MOUTH_EMERGENCE_AGE;
+  if (sincePeak < SHAKE_SETTLE_DURATION) {
+    const progress = sincePeak / SHAKE_SETTLE_DURATION;
+    const eased = progress * progress * (3 - 2 * progress);
+    const intensity = 1 + (SHAKE_SETTLED_INTENSITY - 1) * eased;
+    return intensity * attenuation;
+  }
+  const progress = (sincePeak - SHAKE_SETTLE_DURATION)
+    / (SANDWORM_DISAPPEARANCE_DURATION - SANDWORM_MOUTH_EMERGENCE_AGE - SHAKE_SETTLE_DURATION);
+  return SHAKE_SETTLED_INTENSITY * Math.max(0, 1 - progress) * attenuation;
+}
 
 function easeOut(value) {
   return 1 - (1 - value) ** 3;
@@ -106,58 +134,7 @@ export class SandwormVisual {
     this.target = target.clone();
     this.target.y = heightAt(target.x, target.z);
     this.group = new THREE.Group();
-    this.warning = new THREE.Group();
     this.group.visible = false;
-
-    const ringMaterial = new THREE.MeshBasicMaterial({
-      color: 0xffb36b,
-      transparent: true,
-      opacity: 0.9,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(ATTACK_RADIUS - 0.28 * POPUP_SCALE, ATTACK_RADIUS, 64),
-      ringMaterial,
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.12;
-    ring.renderOrder = 4;
-    this.ring = ring;
-    this.warning.add(ring);
-
-    const innerRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.85, 1.05, 48),
-      new THREE.MeshBasicMaterial({
-        color: 0xffd19a,
-        transparent: true,
-        opacity: 0.65,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    );
-    innerRing.rotation.x = -Math.PI / 2;
-    innerRing.position.y = 0.14;
-    innerRing.renderOrder = 4;
-    this.innerRing = innerRing;
-    this.warning.add(innerRing);
-
-    const disk = new THREE.Mesh(
-      new THREE.CircleGeometry(ATTACK_RADIUS, 64),
-      new THREE.MeshBasicMaterial({
-        color: 0xb84e2e,
-        transparent: true,
-        opacity: 0.1,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    );
-    disk.rotation.x = -Math.PI / 2;
-    disk.position.y = 0.1;
-    disk.renderOrder = 3;
-    this.disk = disk;
-    this.warning.add(disk);
-    this.warning.position.copy(this.target);
 
     this.model = cloneModel(modelTemplate);
     this.group.add(this.model);
@@ -169,7 +146,7 @@ export class SandwormVisual {
     this.group.add(this.mouthLight);
 
     this.group.position.set(this.target.x, this.target.y - FULL_POP_UP_HEIGHT, this.target.z);
-    scene.add(this.warning, this.group);
+    scene.add(this.group);
   }
 
   update(age) {
@@ -178,14 +155,7 @@ export class SandwormVisual {
     // `age` is real time from the game loop; all visual timing uses the slower
     // animation clock so the warning, eruption, dust, and cleanup stay aligned.
     const animationAge = age * SANDWORM_ANIMATION_RATE;
-    const warningProgress = Math.min(animationAge / BASE_WARNING_DURATION, 1);
     const isWarning = animationAge < BASE_WARNING_DURATION;
-    this.warning.visible = isWarning;
-    this.ring.scale.setScalar(1 + Math.sin(animationAge * 9) * 0.035);
-    this.innerRing.scale.setScalar(1 + Math.sin(animationAge * 12) * 0.18);
-    this.ring.material.opacity = 0.55 + warningProgress * 0.4;
-    this.innerRing.material.opacity = 0.35 + warningProgress * 0.55;
-    this.disk.material.opacity = 0.06 + warningProgress * 0.12;
 
     if (isWarning) {
       this.group.visible = false;
@@ -197,7 +167,7 @@ export class SandwormVisual {
     const emitEruption = emerged && !this.dustEmitted;
     if (emitEruption) {
       this.dustEmitted = true;
-      // Start a dense wall at the warning ring, then fill the central clip area
+      // Start a dense wall at the footprint edge, then fill the central clip area
       // with larger, opaque clouds so no bare ground shows through the worm.
       this.dust?.burst(this.target, {
         count: 192,
@@ -284,23 +254,18 @@ export class SandwormVisual {
     }
 
     this.mouthLight.intensity = rise * Math.max(0, 1 - strikeAge / 2.5) * 2;
-    this.warning.visible = strikeAge < 0.35;
-    this.ring.material.opacity = Math.max(0, 0.9 - strikeAge * 2);
-    this.innerRing.material.opacity = Math.max(0, 0.9 - strikeAge * 2);
     return emitEruption ? 'eruption' : null;
   }
 
   dispose() {
-    this.scene.remove(this.warning, this.group);
+    this.scene.remove(this.group);
     const geometries = new Set();
     const materials = new Set();
-    for (const root of [this.warning, this.group]) {
-      root.traverse((object) => {
-        if (object.geometry) geometries.add(object.geometry);
-        if (Array.isArray(object.material)) object.material.forEach((material) => materials.add(material));
-        else if (object.material) materials.add(object.material);
-      });
-    }
+    this.group.traverse((object) => {
+      if (object.geometry) geometries.add(object.geometry);
+      if (Array.isArray(object.material)) object.material.forEach((material) => materials.add(material));
+      else if (object.material) materials.add(object.material);
+    });
     for (const geometry of geometries) geometry.dispose();
     for (const material of materials) material.dispose();
   }
