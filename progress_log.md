@@ -45,8 +45,21 @@ Improve the desert game's visual fidelity and realism through geometry, environm
 
 **Status: Not started — unblocked by M3 completion and user verification**
 
-- Add near-surface saltating sand sheets, ripple migration, dust veils, and tracks.
-- Keep particle and debris pools bounded.
+Terrain shape
+
+Scale hierarchy: Replace the uniform low ripples with large dunes roughly 5-50 m tall and spaced hundreds of metres apart. The existing small ripples should survive only as fine surface detail (centimetres high), ideally as a normal map rather than geometry.
+Asymmetric profile: Each dune has a long, gentle windward slope of about 10–15 degrees and a short, steep leeward "slip face" at the angle of repose, about 32–34 degrees. The current ridges are symmetric, like sine waves, which is why they read as water ripples rather than dunes.
+Sharp crests: The two slopes meet at a knife-edge crest line, not a rounded hump. The crest should be a visible crease in the surface.
+Curved crest lines: Seen from above, crests should be sinuous and crescent-shaped, curving, branching and merging into one another. They should not run as near-parallel stripes.
+One prevailing wind: Pick a single global wind direction. All slip faces should face downwind, and the small ripples should run perpendicular to
+Irregular size and spacing: Vary dune height, width and spacing so that no repeating pattern is visible, with some dunes overlapping or climbing onto their neighbours. Leave flatter low areas between dunes, and place the rocks there, partly buried, rather than on slopes or crests.
+Ripple placement: Fine ripples belong on the gentle windward slopes and the flats. Slip faces should be smooth, because avalanching sand erases ripples there.
+
+Lighting and colour
+
+Low sun: Place the sun low, about 15–25 degrees above the horizon, and roughly perpendicular to the crest lines, so one side of each crest is lit and the other falls into shadow. That contrast across the crest is what makes the dune shapes legible.
+Sand colour: Desaturate the sand from vivid orange to a pale tan or beige. Lit faces should be a warm light gold, and shadowed faces a darker, slightly cooler brown.
+Haze: Make the haze warm-toned and increase it gradually with distance. The mountains should appear as layered silhouettes, each more distant ridge paler than the one in front, and the sky should brighten warmly toward the sun rather than being flat grey-white.
 
 ### M5 — Visual verification and polish
 
