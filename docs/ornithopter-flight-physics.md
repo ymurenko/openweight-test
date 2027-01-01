@@ -36,11 +36,11 @@ This design is responsive and easy to tune, but it does not model the physical q
 
 ### 3.1 Momentum is removed by the control law, not by a physical force
 
-With no W/S or vertical input, the target velocity is zero. The ordinary lerp therefore brakes the aircraft toward a stationary hover even when the pilot is not applying a brake. In the synthetic probe, an initial forward speed of 36 units/s fell to **1.792 units/s after one second with no input** **[tested]**.
+With no horizontal or vertical input, the target velocity is zero. The ordinary lerp therefore brakes the aircraft toward a stationary hover even when the pilot is not applying a brake. In the synthetic probe, an initial forward speed of 36 units/s fell to **1.792 units/s after one second with no input** **[tested]**.
 
 The reverse-input branch is a useful improvement: it brakes the old horizontal motion before reverse thrust crosses zero. However, it is a special case rather than a general momentum model. Ordinary turns, strafing, and neutral input still redirect or erase velocity through the same target-velocity lerp.
 
-Momentum is not supposed to be conserved in the absence of external forces here: thrust, drag, gravity, and collisions all exert external forces. The problem is that the current code changes momentum by directly assigning a desired velocity, without an explicit force or energy account.
+Momentum is conserved only when the net external force is zero. Thrust, drag, gravity, and collisions are external forces here; the problem is that the current code changes momentum by directly assigning a desired velocity, without an explicit force or energy account.
 
 ### 3.2 Climb and dive do not have a consistent energy exchange
 
@@ -51,7 +51,7 @@ In the synthetic probe **[tested]**:
 - Level forward flight after 10 seconds reached 34.704 units/s, with a pitch of 0.04 rad.
 - Forward flight with Space after 5 seconds had horizontal speed 27.576 units/s, vertical speed 12 units/s, and total speed 30.074 units/s.
 
-Thus the climbing example gained altitude while its total kinetic energy decreased; the controller does not explain that change through thrust work, drag, or gravitational potential energy. A powered aircraft may add energy through its engine, but the current model has no way to account for that work.
+Thus the climbing example gained altitude while its total speed and kinetic energy were lower than in the level example; the controller does not explain that difference through thrust work, drag, or gravitational potential energy. A powered aircraft may add energy through its engine, but the current model has no way to account for that work.
 
 The dive recovery has a related edge case. A synthetic dive released with **no input** retained approximately 63 units/s after one second and was forced to the scripted 35 units/s at five seconds **[tested]**. The recovery ramp preserves the current direction while assigning its magnitude, so it can continue a trajectory without pilot thrust and then abruptly return to the ordinary zero-target braking behavior.
 
