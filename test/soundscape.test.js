@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BURST_GAIN,
   ERUPTION_GAIN,
   FOOTSTEP_GAIN,
   SOUND_EFFECT_URLS,
@@ -115,8 +116,10 @@ test('sandworm burst plays at mouth emergence with distance attenuation', () => 
   const clip = audio.playSandwormBurst({ distance: 40 });
   assert.equal(clip.name, 'burst');
   assert.equal(clip.source.started, true);
-  assert.equal(clip.gainNode.gain.value, 0.5);
-  assert.equal(burstDistanceGain(80), 1 / 3);
+  assert.equal(clip.gainNode.gain.value, 1.5);
+  assert.equal(BURST_GAIN, 3);
+  assert.equal(burstDistanceGain(0), 3);
+  assert.equal(burstDistanceGain(80), 1);
   audio.playEruption();
   audio.reset();
   assert.equal(clip.source.stopped, true, 'reset cancels an active mouth-burst sound');

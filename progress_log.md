@@ -113,12 +113,12 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 ### Dust, burst audio, and flight refinements — 2027-01-01
 
 - Enlarged the sandworm eruption into a dense ring at the warning-circle edge plus larger central clouds that conceal ground clipped by the worm.
-- Added playback for the user-supplied `assets/sandworm_burst.wav`; its distance-attenuated sound starts on the same event as the first visible mouth and dust frame at 6.8 seconds. The binary WAV remains uncommitted under the account's no-binary-files rule.
-- Restricted ornithopter dust to measured inner-wing and wing-tip positions. Tip clouds are larger and receive more particles; no emitter is placed around the fuselage. The real animated glTF wing bounds were checked in Node.
+- Added playback for the user-supplied `assets/sandworm_burst.wav` at 3× gain with distance attenuation; it starts on the same event as the first visible mouth and dust frame at 6.8 seconds. The binary WAV remains uncommitted under the account's no-binary-files rule.
+- Restricted ornithopter dust to measured inner-wing and wing-tip positions. Independent per-wing emission accumulators keep both wings supplied even at low emission rates. Tip clouds are larger and receive more particles; no emitter is placed around the fuselage. The real animated glTF wing bounds were checked in Node.
 - Changed all dust to the terrain's shared base sand color instead of the previous pale tint.
-- Made diving exclusive to W + Shift. Releasing W immediately clears horizontal dive momentum and cancels recovery; Shift-only, reverse, sideways, and W+S input cannot start a dive. Releasing only Shift with W held retains the existing recovery ramp.
+- Restored the previous ornithopter dive handling after review. Shift release and the five-second recovery ramp remain unchanged; the W + Shift restriction and immediate W-release momentum cancellation were reverted.
 - Changed the sandworm's return into the ground to a cubic ease-out while preserving the established attack and cleanup timings.
-- **[tested]** Full `npm test`: 91 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
+- **[tested]** Full `npm test`: 90 passed, 0 failed. Focused ornithopter/soundscape tests: 26 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review, shader compilation, and listening review of the new WAV; no browser is installed in this environment.
 
 ## Verification notes

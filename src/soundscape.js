@@ -6,10 +6,11 @@ export const SOUND_EFFECT_URLS = Object.freeze({
   run: '/assets/footsteps_run_loop.wav',
 });
 
-// Footsteps are half of their original 0.75 gain. Eruption gain is allowed
-// above unity so the requested 50% louder mix is not silently clamped.
+// Footsteps are half of their original 0.75 gain. Eruption and burst gains are
+// allowed above unity so their requested louder mixes are not silently clamped.
 export const FOOTSTEP_GAIN = 0.75 * 0.5;
 export const ERUPTION_GAIN = 1.5;
+export const BURST_GAIN = 3;
 export const WIND_FADE_DURATION = 2;
 const ERUPTION_REFERENCE_DISTANCE = 40;
 
@@ -22,7 +23,7 @@ export function eruptionDistanceGain(distance) {
 
 export function burstDistanceGain(distance) {
   const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0;
-  return 1 / (1 + safeDistance / ERUPTION_REFERENCE_DISTANCE);
+  return BURST_GAIN / (1 + safeDistance / ERUPTION_REFERENCE_DISTANCE);
 }
 
 function disconnectClip(clip) {
@@ -87,8 +88,9 @@ export class Soundscape {
   setGain(name, value) {
     const clip = this.clips.get(name);
     if (!clip || !Number.isFinite(value)) return;
-    // Only the eruption may exceed unity; other channels retain their caps.
-    const maximum = name === 'eruption' ? Infinity : 1;
+    // Only the eruption and mouth burst may exceed unity; other channels
+    // retain their caps.
+    const maximum = name === 'eruption' || name === 'burst' ? Infinity : 1;
     clip.gainNode.gain.value = Math.max(0, Math.min(maximum, value));
   }
 
@@ -143,7 +145,7 @@ export class Soundscape {
   }
 
   playSandwormBurst({ distance = 0 } = {}) {
-    const clip = this.play('burst');
+    const clip = this.play('burst', { gain: BURST_GAIN });
     this.setGain('burst', burstDistanceGain(distance));
     return clip;
   }

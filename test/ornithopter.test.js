@@ -511,56 +511,6 @@ test('ornithopter ramps from dive speed to normal speed over five seconds after 
   }
 });
 
-test('releasing forward input removes dive momentum and dives only work with W', () => {
-  const asset = createAsset();
-  const vehicle = createVehicle(asset);
-  const resetFlight = () => {
-    vehicle.mode = 'flying';
-    vehicle.position.set(0, 100, 0);
-    vehicle.velocity.set(0, 0, 0);
-    vehicle.pitch = 0;
-    vehicle.diveActive = false;
-    vehicle.diveInputHeld = false;
-    vehicle.diveRecovery = null;
-  };
-  try {
-    resetFlight();
-    for (let frame = 0; frame < 180; frame += 1) {
-      vehicle.updateFlight(1 / 60, { forward: true, down: true });
-    }
-    assert.equal(vehicle.diveActive, true);
-    assert.ok(Math.hypot(vehicle.velocity.x, vehicle.velocity.z) > FLIGHT_SPEED * 1.8);
-
-    vehicle.updateFlight(1 / 60, {});
-    assert.equal(vehicle.diveActive, false);
-    assert.equal(vehicle.diveRecovery, null);
-    assert.equal(vehicle.velocity.x, 0, 'forward dive momentum stops immediately');
-    assert.equal(vehicle.velocity.z, 0, 'no sideways dive drift remains');
-    const stoppedPosition = vehicle.position.clone();
-    for (let frame = 0; frame < 60; frame += 1) vehicle.updateFlight(1 / 60, {});
-    assert.ok(vehicle.position.distanceTo(stoppedPosition) < 20,
-      'only vertical motion remains after the dive input is released');
-    assert.equal(Math.hypot(vehicle.velocity.x, vehicle.velocity.z), 0);
-
-    for (const controls of [
-      { down: true },
-      { back: true, down: true },
-      { forward: true, back: true, down: true },
-      { left: true, down: true },
-      { right: true, down: true },
-    ]) {
-      resetFlight();
-      for (let frame = 0; frame < 30; frame += 1) vehicle.updateFlight(1 / 60, controls);
-      assert.equal(vehicle.diveActive, false, 'Shift alone cannot start a dive');
-      assert.ok(Math.hypot(vehicle.velocity.x, vehicle.velocity.z) <= FLIGHT_SPEED * 1.01,
-        'non-forward input cannot gain dive speed');
-    }
-  } finally {
-    disposeObject(asset.model);
-    disposeObject(vehicle.model);
-  }
-});
-
 test('ornithopter strafes with A/D while hovering and turns when W or S is held', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
@@ -1041,6 +991,18 @@ test('ornithopter dust follows liftoff, touchdown, and low-altitude flight only'
       assert.ok(emissions[index + 1].options.count > emissions[index].options.count,
         'wing tips receive more particles');
     }
+
+    // At low emission rates, both wings must still receive a cloud. A shared
+    // integer count used to give the only particle to side 1.
+    emissions.length = 0;
+    vehicle.dustEmission = [0.99, 0.99];
+    vehicle.updateDust(0.001);
+    assert.equal(emissions.length, 2, 'one low-rate cloud is emitted per wing');
+    const lowRateLocalZ = emissions.map((emission) => (
+      emission.position.clone().applyMatrix4(inverse).z
+    ));
+    assert.ok(lowRateLocalZ.some((z) => z < 0), 'the left wing emits dust');
+    assert.ok(lowRateLocalZ.some((z) => z > 0), 'the right wing emits dust');
 
     const lowEmissionCount = emissions.length;
     vehicle.altitudeAboveGround = () => ORNITHOPTER_DUST_HEIGHT + 1;
