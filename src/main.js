@@ -272,7 +272,9 @@ function updateHud() {
     jumpLabel.textContent = 'DEBUG FLIGHT';
     abilityDescription.textContent = 'WASD + mouse · Space up · Shift down';
   } else if (inOrnithopter) {
-    if (ornithopter.mode === 'flying' && ornithopter.canRequestLanding()) {
+    const landingReason = ornithopter.mode === 'flying'
+      ? ornithopter.landingSafetyReason() : 'mode';
+    if (landingReason === null) {
       abilityKey.textContent = 'E';
       jumpLabel.textContent = 'Press E to land';
       abilityDescription.textContent = 'Touchdown, then power down';
@@ -281,7 +283,12 @@ function updateHud() {
       abilityKey.textContent = low ? 'E' : 'WASD';
       jumpLabel.textContent = low ? 'UNSAFE LANDING' : 'ORNITHOPTER IN FLIGHT';
       abilityDescription.textContent = low
-        ? 'Find gentle ground with wing clearance'
+        ? ({
+          position: 'Find gentle ground with wing clearance',
+          speed: 'Slow below 6 units/s to land',
+          vertical: 'Level the vertical motion to land',
+          attitude: 'Level the aircraft to land',
+        }[landingReason] ?? 'Descend closer to land')
         : 'Space / Shift climb or descend · mouse to look around';
     } else {
       abilityKey.textContent = 'AUTO';
@@ -719,9 +726,13 @@ document.addEventListener('keydown', (event) => {
       if (ornithopter.requestLanding()) showMessage('TOUCHDOWN — CONTROLS RELEASED', 2);
       else if (ornithopter.mode === 'flying') {
         showMessage(
-          ornithopter.altitudeAboveGround() <= LANDING_PROMPT_HEIGHT
-            ? 'UNSAFE LANDING — FIND GENTLER GROUND'
-            : 'DESCEND CLOSER TO LAND',
+          ({
+            height: 'DESCEND CLOSER TO LAND',
+            position: 'UNSAFE LANDING — FIND GENTLER GROUND',
+            speed: 'UNSAFE LANDING — SLOW DOWN',
+            vertical: 'UNSAFE LANDING — LEVEL THE VERTICAL MOTION',
+            attitude: 'UNSAFE LANDING — LEVEL THE AIRCRAFT',
+          }[ornithopter.landingSafetyReason()] ?? 'UNSAFE LANDING'),
           1.5,
         );
       }

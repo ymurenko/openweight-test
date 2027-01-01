@@ -5,6 +5,11 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { heightAt, PLAY_AREA } from './terrain.js';
 import { ORNITHOPTER_SITE } from './sites.js';
 import { colliderSurfaceAt } from './game-logic.js';
+import {
+  FLIGHT_CRUISE_SPEED,
+  FLIGHT_RECOVERY_BRAKE_ACCELERATION,
+  integrateFlightDynamics,
+} from './flight-dynamics.js';
 
 export { ORNITHOPTER_SITE } from './sites.js';
 
@@ -37,15 +42,15 @@ export function adjustOrnithopterCameraDistance(current, wheelDelta) {
   );
 }
 
-export const FLIGHT_SPEED = 36;
-const DIVE_SPEED_MULTIPLIER = 2;
-const MAX_DIVE_SPEED = FLIGHT_SPEED * DIVE_SPEED_MULTIPLIER;
+export const FLIGHT_SPEED = FLIGHT_CRUISE_SPEED;
 const DIVE_RECOVERY_END_SPEED = 35;
 const DIVE_RECOVERY_DURATION = 5;
-const TURN_SPEED = 1.25;
-const CLIMB_SPEED = 12;
-const DESCENT_SPEED = 10;
 const MAX_ALTITUDE = 140;
+const FLIGHT_MAX_SUBSTEP = 1 / 120;
+const FLIGHT_MAX_TRAVEL = 0.35;
+const LANDING_MAX_HORIZONTAL_SPEED = 6;
+const LANDING_MAX_VERTICAL_SPEED = 5;
+const LANDING_BRAKE_ACCELERATION = 8;
 const MIN_FLIGHT_HEIGHT = 0.25;
 const STAGE_EPSILON = 1e-9;
 const COLLISION_EPSILON = 0.002;
@@ -606,6 +611,69 @@ function colliderHitsBounds(collider, bounds) {
   return false;
 }
 
+function triangleContactNormal(rock, shape, delta) {
+  if (!rock.triangles?.length || !shape.triangles?.length) return null;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const edge1 = new THREE.Vector3();
+  const edge2 = new THREE.Vector3();
+  for (let worldOffset = 0; worldOffset < rock.triangles.length; worldOffset += 9) {
+    a.set(rock.triangles[worldOffset], rock.triangles[worldOffset + 1], rock.triangles[worldOffset + 2]);
+    b.set(rock.triangles[worldOffset + 3], rock.triangles[worldOffset + 4], rock.triangles[worldOffset + 5]);
+    c.set(rock.triangles[worldOffset + 6], rock.triangles[worldOffset + 7], rock.triangles[worldOffset + 8]);
+    for (let aircraftOffset = 0; aircraftOffset < shape.triangles.length; aircraftOffset += 9) {
+      if (!trianglesIntersect(rock.triangles, worldOffset, shape.triangles, aircraftOffset)) continue;
+      edge1.subVectors(b, a);
+      edge2.subVectors(c, a);
+      const normal = edge1.clone().cross(edge2).normalize();
+      if (normal.lengthSq() < 1e-12) continue;
+      // Face winding is not a reliable outward-normal contract for imported
+      // hulls. Orient it toward the aircraft, then against the approach.
+      const rockCenter = new THREE.Vector3(
+        (rock.minX + rock.maxX) * 0.5,
+        (rock.minY + rock.maxY) * 0.5,
+        (rock.minZ + rock.maxZ) * 0.5,
+      );
+      const shapeCenter = new THREE.Vector3(
+        (shape.minX + shape.maxX) * 0.5,
+        (shape.minY + shape.maxY) * 0.5,
+        (shape.minZ + shape.maxZ) * 0.5,
+      );
+      if (normal.dot(shapeCenter.sub(rockCenter)) < 0) normal.negate();
+      if (normal.dot(delta) > 0) normal.negate();
+      return normal;
+    }
+  }
+  return null;
+}
+
+function contactNormalForCollision(rock, shape, previous, delta) {
+  const triangleNormal = triangleContactNormal(rock, shape, delta);
+  if (triangleNormal) return triangleNormal;
+
+  // Plain boxes and containment fallback use the least-penetrated AABB axis.
+  // For a swept hit, the previous bounds identify the approached face even
+  // when the current shape has already passed through the obstacle.
+  const axes = ['x', 'y', 'z'];
+  const overlaps = {};
+  for (const axis of axes) {
+    overlaps[axis] = Math.min(shape[`max${axis.toUpperCase()}`], rock[`max${axis.toUpperCase()}`])
+      - Math.max(shape[`min${axis.toUpperCase()}`], rock[`min${axis.toUpperCase()}`]);
+  }
+  const axis = axes.reduce((best, candidate) => (
+    overlaps[candidate] < overlaps[best] ? candidate : best
+  ), 'x');
+  const previousCenter = (previous[`min${axis.toUpperCase()}`] + previous[`max${axis.toUpperCase()}`]) * 0.5;
+  const rockCenter = (rock[`min${axis.toUpperCase()}`] + rock[`max${axis.toUpperCase()}`]) * 0.5;
+  const sign = Math.abs(previousCenter - rockCenter) > 1e-8
+    ? Math.sign(previousCenter - rockCenter)
+    : -Math.sign(delta[axis] || 1);
+  return new THREE.Vector3().setComponent(
+    { x: 0, y: 1, z: 2 }[axis], sign,
+  );
+}
+
 function translateColliderY(collider, offset) {
   const triangles = collider.triangles
     ? Array.from(collider.triangles)
@@ -836,6 +904,8 @@ export class OrnithopterVehicle {
     }
     this.position = this.group.position;
     this.velocity = new THREE.Vector3();
+    this.orientation = new THREE.Quaternion();
+    this.angularVelocity = new THREE.Vector3();
     this.collider = {};
     this.bodyCollider = { kind: 'body' };
     this.wingColliders = [0, 1].map((side) => ({ side, kind: 'wing' }));
@@ -858,6 +928,7 @@ export class OrnithopterVehicle {
     this.pitch = 0;
     this.roll = 0;
     this.velocity.set(0, 0, 0);
+    this.angularVelocity.set(0, 0, 0);
     this.diveRecovery = null;
     this.diveInputHeld = false;
     const spawn = this.findSafeParkingPose();
@@ -890,8 +961,19 @@ export class OrnithopterVehicle {
   }
 
   syncTransform() {
-    this.group.rotation.set(this.roll, this.yaw, this.pitch);
+    // The flight integrator and parking-pose solver both use YXZ. Keep the
+    // rendered Euler rotation in that same order instead of silently using
+    // Three.js's default XYZ order and changing the orientation on handoff.
+    this.group.rotation.set(this.roll, this.yaw, this.pitch, 'YXZ');
+    this.orientation.setFromEuler(this.group.rotation);
     this.group.updateMatrixWorld(true);
+  }
+
+  readFlightOrientation() {
+    const euler = new THREE.Euler().setFromQuaternion(this.orientation, 'YXZ');
+    this.roll = euler.x;
+    this.yaw = euler.y;
+    this.pitch = euler.z;
   }
 
   forwardVector(target = new THREE.Vector3()) {
@@ -943,12 +1025,25 @@ export class OrnithopterVehicle {
     return horizontalSpeed > 0.01 ? 1.25 : 1;
   }
 
-  canRequestLanding() {
+  landingSafetyReason() {
     this.syncTransform();
     this.updateCollider();
-    return this.mode === 'flying'
-      && this.altitudeAboveGround() <= LANDING_PROMPT_HEIGHT
-      && this.isSafeLandingPosition();
+    if (this.mode !== 'flying') return 'mode';
+    if (this.altitudeAboveGround() > LANDING_PROMPT_HEIGHT) return 'height';
+    if (!this.isSafeLandingPosition()) return 'position';
+    const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    if (horizontalSpeed > LANDING_MAX_HORIZONTAL_SPEED) return 'speed';
+    if (Math.abs(this.velocity.y) > LANDING_MAX_VERTICAL_SPEED) return 'vertical';
+    const alignment = terrainAlignment(this.heightAt, this.position.x, this.position.z, this.yaw);
+    const attitudeError = Math.hypot(
+      this.pitch - alignment.pitch, this.roll - alignment.roll,
+    );
+    if (attitudeError > MAX_LANDING_TILT) return 'attitude';
+    return null;
+  }
+
+  canRequestLanding() {
+    return this.landingSafetyReason() === null;
   }
 
   updateWingBoxes() {
@@ -1261,6 +1356,17 @@ export class OrnithopterVehicle {
     return penetration;
   }
 
+  applyContactResponse(normal, friction = 0.06) {
+    if (normal.lengthSq() < 1e-12) return;
+    normal.normalize();
+    const inwardSpeed = this.velocity.dot(normal);
+    if (inwardSpeed < 0) this.velocity.addScaledVector(normal, -inwardSpeed);
+    const normalSpeed = this.velocity.dot(normal);
+    const tangent = this.velocity.clone().addScaledVector(normal, -normalSpeed);
+    tangent.multiplyScalar(1 - friction);
+    this.velocity.copy(tangent).addScaledVector(normal, normalSpeed);
+  }
+
   resolveFlightCollisions(previousBounds = this.getFlightBounds(), previousPosition = null) {
     this.syncTransform();
     this.updateCollider();
@@ -1279,6 +1385,12 @@ export class OrnithopterVehicle {
       ));
     }
     originPosition ??= targetPosition.clone();
+    const respondedContacts = new Set();
+    const respondToContact = (key, normal, friction) => {
+      if (respondedContacts.has(key)) return;
+      respondedContacts.add(key);
+      this.applyContactResponse(normal, friction);
+    };
 
     for (let pass = 0; pass < 3; pass += 1) {
       this.syncTransform();
@@ -1288,28 +1400,46 @@ export class OrnithopterVehicle {
       for (let shapeIndex = 0; shapeIndex < currentBounds.length; shapeIndex += 1) {
         const shape = currentBounds[shapeIndex];
         const previous = previousBounds[shapeIndex] ?? shape;
-        for (const rock of this.worldColliders) {
-          if (!colliderHitsBounds(rock, shape)) continue;
-          const surface = this.surfaceUnderBounds(rock, shape, shape);
+        for (const [rockIndex, rock] of this.worldColliders.entries()) {
+          const currentHits = colliderHitsBounds(rock, shape);
+          const previousHits = colliderHitsBounds(rock, previous);
+          const delta = targetPosition.clone().sub(originPosition);
+          let sweptHits = false;
+          if (!currentHits && !previousHits && delta.lengthSq() > 1e-12) {
+            // The union is only a broad phase. Actual transformed candidates
+            // are tested below, so empty oriented-AABB corners remain harmless.
+            const swept = {
+              ...shape,
+              minX: Math.min(previous.minX, shape.minX),
+              maxX: Math.max(previous.maxX, shape.maxX),
+              minY: Math.min(previous.minY, shape.minY),
+              maxY: Math.max(previous.maxY, shape.maxY),
+              minZ: Math.min(previous.minZ, shape.minZ),
+              maxZ: Math.max(previous.maxZ, shape.maxZ),
+            };
+            sweptHits = colliderHitsBounds(rock, swept);
+          }
+          if (!currentHits && (previousHits || !sweptHits)) continue;
+          const surface = currentHits ? this.surfaceUnderBounds(rock, shape, shape) : -Infinity;
           const previousBottom = previous.minY;
 
           // Descending onto a real triangle surface is support, not a side
           // impact. Use the highest sampled surface under this aircraft part.
-          if (this.velocity.y <= 0 && surface !== -Infinity
+          if (currentHits && this.velocity.y <= 0 && surface !== -Infinity
             && previousBottom >= surface - 0.6 && shape.minY < surface) {
             this.position.y += surface - shape.minY + COLLISION_EPSILON;
-            this.velocity.y = Math.max(0, this.velocity.y);
+            respondToContact(`${shapeIndex}:${rockIndex}:surface`, new THREE.Vector3(0, 1, 0), 0.04);
             corrected = true;
             break;
           }
 
           // Only a descending part that was above the obstacle can be placed
           // on its top. A horizontal side impact must not become a roof teleport.
-          if (this.velocity.y <= 0 && previousBottom >= rock.maxY - 0.1
+          if (currentHits && this.velocity.y <= 0 && previousBottom >= rock.maxY - 0.1
             && shape.minY < rock.maxY) {
             const top = surface !== -Infinity ? surface : rock.maxY;
             this.position.y += top - shape.minY + COLLISION_EPSILON;
-            this.velocity.y = Math.max(0, this.velocity.y);
+            respondToContact(`${shapeIndex}:${rockIndex}:top`, new THREE.Vector3(0, 1, 0), 0.04);
             corrected = true;
             break;
           }
@@ -1317,8 +1447,7 @@ export class OrnithopterVehicle {
           // Roll back along the actual previous-to-current motion, testing the
           // narrow phase at each candidate. This avoids using an oriented
           // obstacle's world AABB as a push-out volume.
-          const delta = targetPosition.clone().sub(originPosition);
-          const previousHits = colliderHitsBounds(rock, previous);
+          let contactNormal;
           if (!previousHits && delta.lengthSq() > 1e-12) {
             let safe = 0;
             let blocked = 1;
@@ -1331,7 +1460,17 @@ export class OrnithopterVehicle {
               if (candidate && colliderHitsBounds(rock, candidate)) blocked = fraction;
               else safe = fraction;
             }
+            if (!currentHits && blocked >= 1) {
+              this.position.copy(targetPosition);
+              this.syncTransform();
+              this.updateCollider();
+              continue;
+            }
             this.position.copy(originPosition).addScaledVector(delta, safe);
+            // Use the approached face, not the motion vector: an oblique
+            // impact must retain its tangential momentum.
+            contactNormal = triangleContactNormal(rock, shape, delta)
+              ?? contactNormalForCollision(rock, previous, previous, delta);
           } else {
             // This is only for an already-overlapping or zero-motion direct
             // call. Move away from the obstacle center without using overlap
@@ -1343,13 +1482,12 @@ export class OrnithopterVehicle {
             );
             if (direction.lengthSq() < 1e-12) direction.copy(this.velocity).multiplyScalar(-1);
             if (direction.lengthSq() < 1e-12) direction.set(1, 0, 0);
+            contactNormal = contactNormalForCollision(rock, shape, previous, delta)
+              ?? direction.clone().normalize();
             direction.normalize().multiplyScalar(COLLISION_EPSILON * 8);
             this.position.add(direction);
           }
-          const axis = ['x', 'y', 'z'].reduce((best, candidate) => (
-            Math.abs(delta[candidate]) > Math.abs(delta[best]) ? candidate : best
-          ), 'x');
-          this.velocity[axis] = 0;
+          respondToContact(`${shapeIndex}:${rockIndex}:side`, contactNormal, 0.08);
           corrected = true;
           targetPosition.copy(this.position);
           break;
@@ -1362,14 +1500,13 @@ export class OrnithopterVehicle {
       );
       if (terrain > COLLISION_EPSILON) {
         this.position.y += terrain + COLLISION_EPSILON;
-        this.velocity.y = Math.max(0, this.velocity.y);
+        respondToContact('terrain', new THREE.Vector3(0, 1, 0), 0.04);
         corrected = true;
         targetPosition.copy(this.position);
       }
       if (!corrected) break;
     }
-    this.position.x = THREE.MathUtils.clamp(this.position.x, -this.playArea, this.playArea);
-    this.position.z = THREE.MathUtils.clamp(this.position.z, -this.playArea, this.playArea);
+    this.applyFlightBounds();
     this.syncTransform();
     this.updateCollider();
   }
@@ -1382,6 +1519,7 @@ export class OrnithopterVehicle {
     this.takeoffPitch = this.pitch;
     this.takeoffRoll = this.roll;
     this.velocity.set(0, 0, 0);
+    this.angularVelocity.set(0, 0, 0);
     this.diveRecovery = null;
     this.diveInputHeld = false;
     this.landingPending = false;
@@ -1394,8 +1532,7 @@ export class OrnithopterVehicle {
     return true;
   }
 
-  requestLanding() {
-    if (!this.canRequestLanding()) return false;
+  prepareLandingPose() {
     const previousY = this.position.y + this.bodyBounds.min.y + 0.25;
     const pose = this.evaluateParkingPose(
       this.position.x,
@@ -1411,7 +1548,13 @@ export class OrnithopterVehicle {
     this.landingPitch = pose.pitch;
     this.landingRoll = pose.roll;
     this.landingYaw = this.yaw;
-    this.velocity.set(0, 0, 0);
+  }
+
+  requestLanding() {
+    if (!this.canRequestLanding()) return false;
+    this.prepareLandingPose();
+    // Keep the dynamic velocity at the request. The touchdown flare below
+    // applies a bounded brake instead of erasing momentum on the E keypress.
     this.diveRecovery = null;
     this.diveInputHeld = false;
     this.mode = 'touchdown';
@@ -1428,6 +1571,8 @@ export class OrnithopterVehicle {
 
   beginTouchdown() {
     this.landingPending = false;
+    this.prepareLandingPose();
+    this.angularVelocity.set(0, 0, 0);
     this.elapsed = 0;
     this.playAction('touchdown', THREE.LoopOnce);
     // OrnithopterAudio.play stops flight before starting this clip, so the two
@@ -1435,107 +1580,7 @@ export class OrnithopterVehicle {
     this.audio?.play('landing');
   }
 
-  updateLandingWait(dt) {
-    const rate = this.flightAnimationRate();
-    // The flight sound keeps its original pitch and duration. Only the wing
-    // animation responds to the current flight state.
-    this.mixer.update(dt * rate);
-    this.syncTransform();
-    this.updateCollider();
-    if (!this.audio?.isPlaying('flight')) this.beginTouchdown();
-  }
-
-  updateFlight(dt, controls) {
-    this.syncTransform();
-    this.updateCollider();
-    const previousBounds = this.getFlightBounds();
-    const previousPosition = this.position.clone();
-    const turnInput = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
-    const forwardInput = Number(Boolean(controls.forward)) - Number(Boolean(controls.back));
-    const forwardPressed = Boolean(controls.forward || controls.back);
-    const strafing = !forwardPressed;
-    const verticalInput = Number(Boolean(controls.up)) - Number(Boolean(controls.down));
-    const turn = strafing ? 0 : turnInput;
-    this.yaw += turn * TURN_SPEED * dt;
-
-    // Start the timed recovery on the Shift release frame, rather than waiting
-    // for downward momentum to dissipate. Pressing Shift again cancels it.
-    const diveReleased = this.diveInputHeld && !controls.down;
-    if (controls.down) this.diveRecovery = null;
-    if (diveReleased) {
-      const startSpeed = Math.min(this.velocity.length(), MAX_DIVE_SPEED);
-      this.diveRecovery = startSpeed > DIVE_RECOVERY_END_SPEED
-        ? { elapsed: 0, startSpeed }
-        : null;
-    }
-    this.diveInputHeld = Boolean(controls.down);
-
-    const forward = this.forwardVector();
-    const diving = verticalInput < 0 || this.velocity.y < -0.01;
-    // An active dive accelerates smoothly toward twice the normal flight speed.
-    // Outside a dive, retain the established pitch-dependent climb/descent
-    // airspeed response; Shift release uses the timed recovery ramp below.
-    const airspeedFactor = diving
-      ? DIVE_SPEED_MULTIPLIER
-      : this.pitch < 0
-        ? THREE.MathUtils.clamp(1 - this.pitch * 1.8, 1, 1.6)
-        : THREE.MathUtils.clamp(1 - this.pitch * 0.9, 0.75, 1);
-    const targetVelocity = forward.multiplyScalar(
-      forwardInput * FLIGHT_SPEED * airspeedFactor,
-    );
-    if (strafing) {
-      // With no W/S input, A/D translate sideways instead of changing heading.
-      // The aircraft's local +X forward axis makes local +Z its right side.
-      const right = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-      const strafeSpeed = FLIGHT_SPEED * (diving ? DIVE_SPEED_MULTIPLIER : 1);
-      targetVelocity.addScaledVector(right, -turnInput * strafeSpeed);
-    }
-    targetVelocity.y = verticalInput >= 0
-      ? verticalInput * CLIMB_SPEED
-      : verticalInput * DESCENT_SPEED;
-    // Halve the response rate during a dive so the exponential ramp takes
-    // twice as long to approach maximum speed, without changing its cap.
-    const baseResponseRate = verticalInput < 0 ? 4.5 : 3;
-    const responseRate = diving ? baseResponseRate * 0.5 : baseResponseRate;
-    const response = 1 - Math.exp(-dt * responseRate);
-    const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z);
-    const targetHorizontalSpeed = Math.hypot(targetVelocity.x, targetVelocity.z);
-    const opposingHorizontalMotion = horizontalSpeed > 1e-6 && targetHorizontalSpeed > 1e-6
-      && this.velocity.x * targetVelocity.x + this.velocity.z * targetVelocity.z < 0;
-    if (opposingHorizontalMotion && dt > 0) {
-      // A direction reversal cancels the old heading's recovery ramp. Otherwise
-      // setLength() would restore the full dive speed along the new direction.
-      this.diveRecovery = null;
-    }
-    if (opposingHorizontalMotion && horizontalSpeed > 0.5) {
-      // Brake the existing momentum before applying reverse thrust. A small
-      // threshold lets the ordinary response cross zero and start moving back.
-      const retained = Math.exp(-dt * 10);
-      this.velocity.x *= retained;
-      this.velocity.z *= retained;
-      this.velocity.y += (targetVelocity.y - this.velocity.y) * response;
-    } else {
-      this.velocity.lerp(targetVelocity, response);
-    }
-    if (diving) {
-      // The HUD and movement both use the full velocity vector, so cap the
-      // combined forward and vertical speed rather than only its XZ component.
-      if (this.velocity.length() > MAX_DIVE_SPEED) this.velocity.setLength(MAX_DIVE_SPEED);
-    }
-    if (this.diveRecovery) {
-      this.diveRecovery.elapsed += dt;
-      const progress = clamp01(this.diveRecovery.elapsed / DIVE_RECOVERY_DURATION);
-      const recoverySpeed = THREE.MathUtils.lerp(
-        this.diveRecovery.startSpeed,
-        DIVE_RECOVERY_END_SPEED,
-        progress,
-      );
-      // Match the HUD's total-speed readout, including vertical velocity.
-      if (this.velocity.lengthSq() > 0) this.velocity.setLength(recoverySpeed);
-      if (progress >= 1) this.diveRecovery = null;
-    }
-    this.position.addScaledVector(this.velocity, dt);
-
+  applyFlightBounds() {
     const ground = this.heightAt(this.position.x, this.position.z);
     if (this.position.y > ground + MAX_ALTITUDE) {
       this.position.y = ground + MAX_ALTITUDE;
@@ -1545,19 +1590,111 @@ export class OrnithopterVehicle {
       this.position.y = ground + MIN_FLIGHT_HEIGHT;
       this.velocity.y = Math.max(0, this.velocity.y);
     }
-    this.position.x = THREE.MathUtils.clamp(this.position.x, -this.playArea, this.playArea);
-    this.position.z = THREE.MathUtils.clamp(this.position.z, -this.playArea, this.playArea);
+    if (this.position.x >= this.playArea) {
+      this.position.x = this.playArea;
+      this.velocity.x = Math.min(0, this.velocity.x);
+    } else if (this.position.x <= -this.playArea) {
+      this.position.x = -this.playArea;
+      this.velocity.x = Math.max(0, this.velocity.x);
+    }
+    if (this.position.z >= this.playArea) {
+      this.position.z = this.playArea;
+      this.velocity.z = Math.min(0, this.velocity.z);
+    } else if (this.position.z <= -this.playArea) {
+      this.position.z = -this.playArea;
+      this.velocity.z = Math.max(0, this.velocity.z);
+    }
+  }
+
+  applyLandingBrake(dt, horizontalOnly = false) {
+    const previousBounds = this.getFlightBounds();
+    const previousPosition = this.position.clone();
+    const speed = horizontalOnly
+      ? Math.hypot(this.velocity.x, this.velocity.z)
+      : this.velocity.length();
+    if (speed > 1e-8) {
+      const retained = Math.max(0, speed - LANDING_BRAKE_ACCELERATION * dt) / speed;
+      if (horizontalOnly) {
+        this.velocity.x *= retained;
+        this.velocity.z *= retained;
+        this.position.x += this.velocity.x * dt;
+        this.position.z += this.velocity.z * dt;
+      } else {
+        this.velocity.multiplyScalar(retained);
+        this.position.addScaledVector(this.velocity, dt);
+      }
+    }
     this.syncTransform();
     this.updateCollider();
     this.resolveFlightCollisions(previousBounds, previousPosition);
-
-    const attitudeResponse = 1 - Math.exp(-dt * 4);
-    const targetPitch = THREE.MathUtils.clamp(this.velocity.y / CLIMB_SPEED, -1, 1) * 0.22
-      + forwardInput * 0.04;
-    this.pitch += (targetPitch - this.pitch) * attitudeResponse;
-    this.roll += (-turnInput * 0.22 - this.roll) * attitudeResponse;
+    this.applyFlightBounds();
     this.syncTransform();
     this.updateCollider();
+  }
+
+  updateLandingWait(dt) {
+    const rate = this.flightAnimationRate();
+    // The flight sound keeps its original pitch and duration. Only the wing
+    // animation responds to the current flight state.
+    this.mixer.update(dt * rate);
+    this.applyLandingBrake(dt);
+    if (!this.audio?.isPlaying('flight')) this.beginTouchdown();
+  }
+
+  updateFlight(dt, controls = {}) {
+    this.syncTransform();
+    this.updateCollider();
+    if (!Number.isFinite(dt) || !(dt > 0)) return;
+
+    // Start recovery on the Shift release frame. Pressing Shift again cancels
+    // it; a direction reversal cancels the old heading's recovery as well.
+    const diveReleased = this.diveInputHeld && !controls.down;
+    if (controls.down) this.diveRecovery = null;
+    if (diveReleased) {
+      const startSpeed = this.velocity.length();
+      this.diveRecovery = startSpeed > DIVE_RECOVERY_END_SPEED
+        ? { elapsed: 0 }
+        : null;
+    }
+    this.diveInputHeld = Boolean(controls.down);
+
+    const forwardInput = Number(Boolean(controls.forward)) - Number(Boolean(controls.back));
+    const turnInput = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
+    const forwardPressed = Boolean(controls.forward || controls.back);
+    const forward = this.forwardVector();
+    const right = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    const horizontalVelocity = new THREE.Vector3(this.velocity.x, 0, this.velocity.z);
+    const opposing = forwardPressed
+      ? horizontalVelocity.dot(forward) * forwardInput < -1e-6
+      : horizontalVelocity.dot(right) * turnInput > 1e-6;
+    if (opposing) this.diveRecovery = null;
+
+    // Bound both time and travel per step. The existing rollback narrow phase
+    // then sees each small movement instead of a full 50 ms frame at dive speed.
+    const speed = Math.max(1, this.velocity.length());
+    const maxStep = Math.min(FLIGHT_MAX_SUBSTEP, FLIGHT_MAX_TRAVEL / speed);
+    const steps = Math.max(1, Math.ceil(dt / maxStep));
+    const stepDt = dt / steps;
+    for (let step = 0; step < steps; step += 1) {
+      const previousBounds = this.getFlightBounds();
+      const previousPosition = this.position.clone();
+      const recoveryBrake = this.diveRecovery
+        ? FLIGHT_RECOVERY_BRAKE_ACCELERATION : 0;
+      integrateFlightDynamics(this, controls, stepDt, { recoveryBrake });
+      this.readFlightOrientation();
+      if (this.diveRecovery) {
+        this.diveRecovery.elapsed += stepDt;
+        if (this.diveRecovery.elapsed >= DIVE_RECOVERY_DURATION - 1e-9) {
+          this.diveRecovery = null;
+        }
+      }
+      this.syncTransform();
+      this.updateCollider();
+      this.resolveFlightCollisions(previousBounds, previousPosition);
+      this.applyFlightBounds();
+      this.syncTransform();
+      this.updateCollider();
+    }
   }
 
   wingDustPosition(side, atTip, target) {
@@ -1690,7 +1827,10 @@ export class OrnithopterVehicle {
       this.flightTime = 0;
       this.pitch = 0;
       this.roll = 0;
-      this.velocity.set(0, 1.5, 0);
+      // The smoothstep liftoff ends with zero derivative. Hand off with the
+      // same velocity instead of injecting an artificial 1.5-unit/s impulse.
+      this.velocity.set(0, 0, 0);
+      this.angularVelocity.set(0, 0, 0);
       this.playAction('flying', THREE.LoopRepeat);
       this.audio?.play('flight', { loop: true, playbackRate: 1 });
       this.syncTransform();
@@ -1711,9 +1851,12 @@ export class OrnithopterVehicle {
     }
 
     if (this.mode === 'touchdown') {
+      // The flare retains and brakes horizontal momentum instead of snapping
+      // the aircraft sideways to its landing position on the request frame.
+      this.applyLandingBrake(dt, true);
+      this.elapsed += dt;
       const previousBounds = this.getFlightBounds();
       const previousPosition = this.position.clone();
-      this.elapsed += dt;
       const progress = clamp01(this.elapsed / this.actions.touchdown.getClip().duration);
       const eased = smoothStep(progress);
       this.position.y = THREE.MathUtils.lerp(

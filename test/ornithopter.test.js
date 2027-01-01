@@ -483,6 +483,7 @@ test('ornithopter waits for start and liftoff, then flies and lands only on requ
     advance(vehicle, LIFTOFF_DURATION - 1);
     assert.equal(vehicle.mode, 'flying');
     assert.ok(vehicle.position.y > 7.9);
+    assert.equal(vehicle.velocity.length(), 0, 'liftoff hands off without an impulse');
 
     const startX = vehicle.position.x;
     advance(vehicle, 1, { forward: true, up: true });
@@ -530,75 +531,68 @@ test('ornithopter waits for start and liftoff, then flies and lands only on requ
   }
 });
 
-test('ornithopter trades climb airspeed for a capped faster nose-down descent', () => {
+test('ornithopter force model trades climb airspeed for a faster nose-down dive', () => {
   const asset = createAsset();
-  const vehicle = createVehicle(asset);
-  assert.equal(FLIGHT_SPEED, 36, 'base flight speed increases by 50%');
-  const settleAirspeed = (controls, frames = 180) => {
+  // Keep the three-second probe away from terrain and world-height limits so
+  // it measures aerodynamic forces rather than contact response.
+  const ground = -1e6;
+  const vehicle = createVehicle(asset, { heightAt: () => ground, playArea: 1e6 });
+  assert.equal(FLIGHT_SPEED, 36, 'the cruise tuning reference remains unchanged');
+  const settle = (controls) => {
     vehicle.mode = 'flying';
-    vehicle.position.set(0, 50, 0);
+    vehicle.position.set(0, ground + 100, 0);
     vehicle.velocity.set(0, 0, 0);
+    vehicle.yaw = 0;
     vehicle.pitch = 0;
-    for (let frame = 0; frame < frames; frame += 1) vehicle.updateFlight(1 / 60, controls);
-    return Math.hypot(vehicle.velocity.x, vehicle.velocity.z);
+    vehicle.roll = 0;
+    vehicle.angularVelocity.set(0, 0, 0);
+    vehicle.diveRecovery = null;
+    vehicle.diveInputHeld = false;
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    for (let frame = 0; frame < 180; frame += 1) vehicle.updateFlight(1 / 60, controls);
+    return {
+      horizontal: Math.hypot(vehicle.velocity.x, vehicle.velocity.z),
+      total: vehicle.velocity.length(),
+      pitch: vehicle.pitch,
+    };
   };
   try {
-    const levelResponse = settleAirspeed({ forward: true }, 15);
-    const descentResponse = settleAirspeed({ forward: true, down: true }, 15);
-    assert.ok(descentResponse > levelResponse * 1.1, 'descent begins accelerating sooner');
-    // Before the speed cap, horizontal velocity directly exposes the ramp.
-    // The former 4.5 response rate is now halved to 2.25 for a dive.
-    const expectedSlowResponse = 1 - Math.exp(-(15 / 60) * 2.25);
-    assert.ok(Math.abs(descentResponse - FLIGHT_SPEED * 2 * expectedSlowResponse) < 0.01,
-      'nose-down acceleration takes twice as long to approach maximum speed');
-    const levelSpeed = settleAirspeed({ forward: true });
-    assert.ok(levelSpeed > 33, 'level flight retains the increased base speed');
-    const climbSpeed = settleAirspeed({ forward: true, up: true });
-    assert.ok(vehicle.pitch > 0, 'climb attitude is nose-up');
-    assert.ok(climbSpeed < levelSpeed * 0.9, 'climbing reduces forward airspeed');
-    const descentSpeed = settleAirspeed({ forward: true, down: true });
-    assert.ok(vehicle.pitch < 0, 'descent attitude is nose-down');
-    assert.ok(descentSpeed > levelSpeed * 1.25, 'nose-down descent strongly increases forward airspeed');
-    assert.ok(descentSpeed > FLIGHT_SPEED * 1.8, 'diving accelerates toward twice normal speed');
-    assert.ok(Math.abs(vehicle.velocity.length() - FLIGHT_SPEED * 2) < 0.1,
-      'a sustained dive reaches twice normal flight speed');
-    assert.ok(vehicle.velocity.length() <= FLIGHT_SPEED * 2 + 1e-6,
-      'combined diving speed never exceeds twice normal flight speed');
+    const level = settle({ forward: true });
+    const climb = settle({ forward: true, up: true });
+    const dive = settle({ forward: true, down: true });
+    assert.ok(level.horizontal > 0);
+    assert.ok(climb.horizontal < level.horizontal, 'climbing diverts energy from forward airspeed');
+    assert.ok(climb.pitch > 0, 'climb attitude is nose-up');
+    assert.ok(dive.horizontal > level.horizontal * 1.1, 'the dive gains forward airspeed');
+    assert.ok(dive.total > level.total, 'gravity and thrust increase total dive speed');
+    assert.ok(dive.pitch < 0, 'descent attitude is nose-down');
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
   }
 });
 
-test('ornithopter ramps from dive speed to normal speed over five seconds after Shift release', () => {
+test('dive recovery uses bounded braking instead of assigning a speed ramp', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
   try {
     vehicle.mode = 'flying';
     vehicle.position.set(0, 100, 0);
     vehicle.playArea = 10000;
-    vehicle.velocity.set(0, 0, 0);
-    vehicle.pitch = 0;
-    for (let frame = 0; frame < 180; frame += 1) {
-      vehicle.updateFlight(1 / 60, { forward: true, down: true });
-    }
-    assert.ok(Math.abs(vehicle.velocity.length() - FLIGHT_SPEED * 2) < 0.1,
-      'the dive reaches its 72-unit/s cap');
-
-    vehicle.position.set(0, 100, 0);
+    vehicle.velocity.set(FLIGHT_SPEED * 2, 0, 0);
+    vehicle.diveInputHeld = true;
     vehicle.updateFlight(1 / 60, { forward: true });
+    assert.ok(vehicle.diveRecovery, 'Shift release starts the recovery timer');
     assert.ok(vehicle.velocity.length() < FLIGHT_SPEED * 2,
-      'recovery starts slowing on the Shift release frame');
-    for (let frame = 1; frame < 150; frame += 1) {
+      'recovery applies a braking force on the release frame');
+    const initialSpeed = vehicle.velocity.length();
+    for (let frame = 0; frame < 300; frame += 1) {
       vehicle.updateFlight(1 / 60, { forward: true });
     }
-    assert.ok(Math.abs(vehicle.velocity.length() - 53.5) < 0.1,
-      'speed is halfway between 72 and 35 after 2.5 seconds');
-    for (let frame = 150; frame < 300; frame += 1) {
-      vehicle.updateFlight(1 / 60, { forward: true });
-    }
-    assert.ok(Math.abs(vehicle.velocity.length() - 35) < 0.1,
-      'speed reaches 35 units/s after five seconds');
+    assert.equal(vehicle.diveRecovery, null, 'the bounded recovery schedule expires');
+    assert.ok(vehicle.velocity.length() < initialSpeed, 'drag and braking reduce momentum');
+    assert.notEqual(vehicle.velocity.length(), 35, 'the final speed is not a scripted assignment');
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
@@ -614,19 +608,22 @@ test('opposing input brakes dive momentum before reverse thrust', () => {
     vehicle.playArea = 10000;
     vehicle.velocity.set(FLIGHT_SPEED * 2, 0, 0);
     vehicle.diveInputHeld = true;
-    vehicle.diveRecovery = { elapsed: 0, startSpeed: FLIGHT_SPEED * 2 };
+    vehicle.diveRecovery = { elapsed: 0 };
 
     vehicle.updateFlight(1 / 60, { back: true });
     assert.ok(vehicle.velocity.x > 0, 'the first reverse-input frame still moves forward');
-    assert.ok(vehicle.velocity.x < 63, 'reverse input brakes much faster than ordinary lerp');
+    assert.ok(vehicle.velocity.x < FLIGHT_SPEED * 2,
+      'reverse input applies a braking force instead of redirecting velocity');
     assert.equal(vehicle.diveRecovery, null,
       'the old heading cannot restore dive speed during the reversal');
 
-    for (let frame = 1; frame < 31; frame += 1) {
+    // At dive speed the bounded brake takes several seconds to remove the old
+    // momentum. Reverse thrust starts only after that momentum crosses zero.
+    for (let frame = 1; frame < 240; frame += 1) {
       vehicle.updateFlight(1 / 60, { back: true });
     }
-    assert.ok(vehicle.velocity.x < 0, 'reverse thrust begins only after forward momentum is bled off');
-    assert.ok(vehicle.velocity.x > -5, 'reverse motion starts gently rather than snapping to full speed');
+    assert.ok(vehicle.velocity.x < 0, 'reverse thrust begins after forward momentum is bled off');
+    assert.ok(vehicle.velocity.x > -15, 'reverse motion starts gently rather than snapping to full speed');
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
@@ -643,6 +640,11 @@ test('ornithopter strafes with A/D while hovering and turns when W or S is held'
     vehicle.yaw = 0;
     vehicle.pitch = 0;
     vehicle.roll = 0;
+    vehicle.angularVelocity.set(0, 0, 0);
+    vehicle.diveRecovery = null;
+    vehicle.diveInputHeld = false;
+    vehicle.syncTransform();
+    vehicle.updateCollider();
   };
   try {
     resetFlight();
@@ -670,6 +672,65 @@ test('ornithopter strafes with A/D while hovering and turns when W or S is held'
   }
 });
 
+test('flight attitude keeps rendered and integrated orientations aligned', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset, { heightAt: () => -1e6, playArea: 1e6 });
+  try {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, -1e6 + 100, 0);
+    for (let frame = 0; frame < 60; frame += 1) {
+      vehicle.updateFlight(1 / 60, { forward: true, left: true, up: true });
+    }
+    const rendered = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(vehicle.roll, vehicle.yaw, vehicle.pitch, 'YXZ'),
+    );
+    assert.ok(vehicle.group.quaternion.angleTo(rendered) < 1e-6);
+    assert.ok(vehicle.group.quaternion.angleTo(vehicle.orientation) < 1e-6,
+      'the integrator quaternion and collision transform use the same convention');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('vehicle substepping is consistent at 30, 60, and 144 Hz', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset, { heightAt: () => -1e6, playArea: 1e6 });
+  const run = (hz) => {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, -1e6 + 100, 0);
+    vehicle.velocity.set(FLIGHT_SPEED, 0, 0);
+    vehicle.yaw = 0;
+    vehicle.pitch = 0;
+    vehicle.roll = 0;
+    vehicle.angularVelocity.set(0, 0, 0);
+    vehicle.diveRecovery = null;
+    vehicle.diveInputHeld = false;
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    for (let frame = 0; frame < hz * 2; frame += 1) {
+      vehicle.updateFlight(1 / hz, { forward: true, left: true, up: true });
+    }
+    return {
+      position: vehicle.position.clone(),
+      velocity: vehicle.velocity.clone(),
+    };
+  };
+  try {
+    const reference = run(30);
+    for (const hz of [60, 144]) {
+      const state = run(hz);
+      assert.ok(state.position.distanceTo(reference.position) < 0.5,
+        `${hz} Hz preserves the substepped trajectory`);
+      assert.ok(state.velocity.distanceTo(reference.velocity) < 0.2,
+        `${hz} Hz preserves the substepped velocity`);
+    }
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
 test('ornithopter rejects high-altitude landing and maps keyboard flight controls', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
@@ -690,6 +751,103 @@ test('ornithopter rejects high-altitude landing and maps keyboard flight control
       up: true,
       down: true,
     });
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('landing requires a slow level approach and retains accepted momentum', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 1, 0);
+    vehicle.pitch = 0;
+    vehicle.roll = 0;
+    vehicle.velocity.set(12, 0, 0);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    assert.equal(vehicle.landingSafetyReason(), 'speed');
+    assert.equal(vehicle.requestLanding(), false);
+    assert.equal(vehicle.velocity.x, 12, 'a rejected request does not erase momentum');
+
+    vehicle.velocity.set(0, -6, 0);
+    assert.equal(vehicle.landingSafetyReason(), 'vertical');
+    vehicle.velocity.set(0, 6, 0);
+    assert.equal(vehicle.landingSafetyReason(), 'vertical');
+    vehicle.velocity.set(0, 0, 0);
+    vehicle.pitch = 0.3;
+    assert.equal(vehicle.landingSafetyReason(), 'attitude');
+
+    vehicle.pitch = 0;
+    vehicle.velocity.set(2, 0, 0);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    assert.equal(vehicle.requestLanding(), true);
+    assert.equal(vehicle.mode, 'touchdown');
+    assert.equal(vehicle.velocity.x, 2, 'an accepted flare keeps its dynamic momentum');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('contact and world bounds preserve tangential motion', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    vehicle.velocity.set(3, -4, 5);
+    vehicle.applyContactResponse(new THREE.Vector3(0, 1, 0), 0.1);
+    assert.ok(Math.abs(vehicle.velocity.x - 2.7) < 1e-6);
+    assert.ok(Math.abs(vehicle.velocity.z - 4.5) < 1e-6);
+    assert.equal(vehicle.velocity.y, 0, 'only inward normal velocity is removed');
+
+    vehicle.position.set(vehicle.playArea + 1, 100, 0);
+    vehicle.velocity.set(10, 2, 5);
+    vehicle.applyFlightBounds();
+    assert.equal(vehicle.position.x, vehicle.playArea);
+    assert.equal(vehicle.velocity.x, 0, 'outward boundary velocity is cleared');
+    assert.equal(vehicle.velocity.y, 2);
+    assert.equal(vehicle.velocity.z, 5, 'the boundary does not zero tangential motion');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
+test('oblique swept contacts retain tangential momentum', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    const hull = makeHarvesterHull(
+      new THREE.Matrix4(),
+      new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1)),
+    );
+    vehicle.fuselageHull = hull;
+    vehicle.bodyBounds = new THREE.Box3(
+      new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1),
+    );
+    vehicle.assetWingBoxes = { landed: [], flying: [] };
+    vehicle.localWingBoxes = [];
+    vehicle.heightAt = () => -100;
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 0, 0);
+    vehicle.velocity.set(10, 0, 5);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    const previous = vehicle.getFlightBounds();
+    const previousPosition = vehicle.position.clone();
+    vehicle.position.addScaledVector(vehicle.velocity, 0.5);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    vehicle.worldColliders = [{
+      minX: 5, maxX: 10, minY: -10, maxY: 10, minZ: -10, maxZ: 10,
+    }];
+    vehicle.resolveFlightCollisions(previous, previousPosition);
+    assert.ok(Math.abs(vehicle.velocity.x) < 1e-6, 'the inward X component is removed');
+    assert.ok(vehicle.velocity.z > 4 && vehicle.velocity.z < 5,
+      `the tangential Z component remains subject only to friction: ${vehicle.velocity.toArray()}`);
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
