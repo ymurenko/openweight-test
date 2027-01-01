@@ -31,11 +31,13 @@ function withMockCanvas(callback) {
 test('sand has varied grain and soft, broken ripple normals', () => {
   const textures = withMockCanvas(() => createSandTexture());
   try {
-    const { map, normalMap } = textures;
+    const { map, normalMap, flatPatchMap } = textures;
     assert.equal(map.image.width, 512);
     assert.equal(normalMap.image.width, 512);
+    assert.equal(flatPatchMap.image.width, 512);
     assert.notEqual(map.repeat.x, normalMap.repeat.x,
       'color and fine detail should not repeat at the same scale');
+    assert.notEqual(flatPatchMap, map, 'flat patches need a separate modulation map');
 
     const color = map.image.imageData.data;
     const colors = new Set();
@@ -55,8 +57,19 @@ test('sand has varied grain and soft, broken ripple normals', () => {
     const samples = normal.length / 4;
     assert.ok(deviation / samples < 35, 'ripple normals should be subtle, not hatched');
     assert.ok(maximum < 60, 'isolated ripple normals should not be too strong');
+
+    const flat = flatPatchMap.image.imageData.data;
+    const flatColors = new Set();
+    let flatRange = 0;
+    for (let index = 0; index < flat.length; index += 4) {
+      flatColors.add(`${flat[index]},${flat[index + 1]},${flat[index + 2]}`);
+      flatRange = Math.max(flatRange, Math.abs(flat[index] - 128));
+    }
+    assert.ok(flatColors.size > 50, 'flat patches should have broad color variation');
+    assert.ok(flatRange > 25, 'flat patches should be visibly varied, not a flat tint');
   } finally {
     textures.map.dispose();
     textures.normalMap.dispose();
+    textures.flatPatchMap.dispose();
   }
 });

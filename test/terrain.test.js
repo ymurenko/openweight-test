@@ -181,6 +181,31 @@ test('near terrain uses a slope-masked ripple normal map when supplied', () => {
   }
 });
 
+test('near terrain applies patch modulation only through a flat-ground mask', () => {
+  const normalMap = new THREE.Texture();
+  const flatPatchMap = new THREE.Texture();
+  const terrain = createTerrain({ normalMap, flatPatchMap });
+  try {
+    assert.equal(terrain.material.defines.USE_FLAT_PATCH_MAP, '');
+    const shader = {
+      uniforms: {},
+      vertexShader: '#include <common>\n#include <beginnormal_vertex>\n#include <begin_vertex>',
+      fragmentShader: '#include <common>\n#include <map_fragment>\n#include <normal_fragment_maps>',
+    };
+    terrain.material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.flatPatchMap.value, flatPatchMap);
+    assert.match(shader.vertexShader, /vSandWorldPosition/);
+    assert.match(shader.fragmentShader, /sandFlatMask/);
+    assert.match(shader.fragmentShader, /smoothstep\(0\.015, 0\.07/);
+    assert.match(shader.fragmentShader, /sandRippleMask/);
+  } finally {
+    terrain.geometry.dispose();
+    terrain.material.dispose();
+    normalMap.dispose();
+    flatPatchMap.dispose();
+  }
+});
+
 test('near terrain has enough resolution for colored dune detail', () => {
   const terrain = createTerrain();
   assert.ok(terrain.geometry.attributes.position.count > 50000);

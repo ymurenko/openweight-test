@@ -153,7 +153,35 @@ export function createSandTexture() {
   map.repeat.set(40, 40);
   const normalMap = makeTexture(normalCanvas, THREE.NoColorSpace);
   normalMap.repeat.set(120, 120);
-  return { map, normalMap };
+
+  // A separate modulation map is used only on nearly level ground. It is
+  // centered around mid-gray in the shader so the dune color map stays intact.
+  const flatCanvas = document.createElement('canvas');
+  flatCanvas.width = size;
+  flatCanvas.height = size;
+  const flatContext = flatCanvas.getContext('2d');
+  const flatImage = flatContext.createImageData(size, size);
+  const flatRandom = seededRandom(2991);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const offset = (y * size + x) * 4;
+      const u = x / size;
+      const v = y / size;
+      const broad = periodicFbm(u, v, 2, 5, 707);
+      const medium = periodicFbm(u, v, 7, 4, 808);
+      const fine = periodicFbm(u, v, 24, 2, 909);
+      const warmth = periodicFbm(u, v, 3, 3, 1010);
+      const value = broad * 42 + medium * 18 + fine * 6
+        + (flatRandom() - 0.5) * 3;
+      flatImage.data[offset] = clampByte(128 + value + warmth * 5);
+      flatImage.data[offset + 1] = clampByte(128 + value * 0.92);
+      flatImage.data[offset + 2] = clampByte(128 + value * 0.78 - warmth * 4);
+      flatImage.data[offset + 3] = 255;
+    }
+  }
+  flatContext.putImageData(flatImage, 0, 0);
+  const flatPatchMap = makeTexture(flatCanvas, THREE.NoColorSpace);
+  return { map, normalMap, flatPatchMap };
 }
 
 export function createRockTexture() {

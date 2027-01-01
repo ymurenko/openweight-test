@@ -239,17 +239,40 @@ export function createTerrain(textures = {}) {
     roughness: 0.98,
     metalness: 0,
   });
-  if (textures.normalMap) {
-    // The normal map is view-space after Three.js applies its tangent frame.
-    // Pass a world normal as well so only downwind, steep slip faces lose the
-    // ripple perturbation; windward faces and flats keep their fine detail.
+  const hasFlatPatches = Boolean(textures.flatPatchMap);
+  if (hasFlatPatches) material.defines = { USE_FLAT_PATCH_MAP: '' };
+  if (textures.normalMap || hasFlatPatches) {
     material.onBeforeCompile = (shader) => {
+      if (hasFlatPatches) shader.uniforms.flatPatchMap = { value: textures.flatPatchMap };
+      // Pass world-space data so surface detail can be masked by slope without
+      // changing the terrain geometry or the collision sampler.
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vSandWorldNormal;')
-        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSandWorldNormal = normalize(mat3(modelMatrix) * objectNormal);');
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSandWorldNormal;\nvarying vec3 vSandWorldPosition;')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSandWorldNormal = normalize(mat3(modelMatrix) * objectNormal);')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSandWorldPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vSandWorldNormal;')
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        .replace('#include <common>', `#include <common>
+varying vec3 vSandWorldNormal;
+varying vec3 vSandWorldPosition;
+#ifdef USE_FLAT_PATCH_MAP
+uniform sampler2D flatPatchMap;
+#endif`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef USE_FLAT_PATCH_MAP
+  // Only nearly level inter-dune ground receives the broader patch modulation.
+  // The dune map and its fine grain remain unchanged on sloping surfaces.
+  vec3 sandFlatNormal = normalize(vSandWorldNormal);
+  float sandFlatMask = 1.0 - smoothstep(0.015, 0.07, 1.0 - sandFlatNormal.y);
+  vec3 sandPatchA = texture2D(flatPatchMap, vSandWorldPosition.xz * 0.006).rgb;
+  vec3 sandPatchB = texture2D(flatPatchMap, vSandWorldPosition.xz * 0.017 + vec2(0.37, 0.61)).rgb;
+  vec3 sandPatches = mix(sandPatchA, sandPatchB, 0.22);
+  diffuseColor.rgb *= mix(vec3(1.0), 0.5 + sandPatches, sandFlatMask * 0.7);
+#endif`);
+      if (textures.normalMap) {
+        // The normal map is view-space after Three.js applies its tangent frame.
+        // Only downwind, steep slip faces lose the ripple perturbation.
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 #ifdef USE_NORMALMAP_TANGENTSPACE
   vec3 sandWorldNormal = normalize(vSandWorldNormal);
   float sandLeeFacing = dot(sandWorldNormal.xz, vec2(0.8, 0.6));
@@ -257,8 +280,9 @@ export function createTerrain(textures = {}) {
   float sandRippleMask = 1.0 - smoothstep(0.05, 0.35, sandLeeFacing) * sandSteep;
   normal = normalize(mix(normal, nonPerturbedNormal, 1.0 - sandRippleMask));
 #endif`);
+      }
     };
-    material.customProgramCacheKey = () => 'arrakis-sand-ripples-v2';
+    material.customProgramCacheKey = () => 'arrakis-sand-flat-patches-v3';
   }
   const terrain = new THREE.Mesh(geometry, material);
   terrain.receiveShadow = true;

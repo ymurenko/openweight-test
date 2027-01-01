@@ -84,6 +84,14 @@ Haze: Make the haze warm-toned and increase it gradually with distance. The moun
 - **[tested]** Full `npm test`: 82 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
 - **[not tested]** Browser/WebGL visual review and shader compilation; no browser is installed in this environment.
 
+### Inter-dune flat sand revision — 2026-12-31
+
+- Kept the approved dune color and ripple maps unchanged.
+- Added a separate procedural flat-ground modulation map with broad, irregular light/dark patches at multiple scales.
+- Masked the modulation by world normal so nearly level ground between dunes receives the variation while sloping dune faces retain their existing appearance.
+- **[tested]** Full `npm test`: 83 passed, 0 failed. JavaScript syntax checks and `git diff --check` passed.
+- **[not tested]** Browser/WebGL visual review and shader compilation; no browser is installed in this environment.
+
 ## Verification notes
 
 ### M1 — 2026-12-29
