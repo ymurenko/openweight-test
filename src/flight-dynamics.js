@@ -22,6 +22,9 @@ export const FLIGHT_DIVE_LIFT_FACTOR = 0.25;
 export const FLIGHT_TURN_RATE = 1.25;
 export const FLIGHT_MAX_BANK = 0.38;
 export const FLIGHT_MAX_PITCH = 0.28;
+export const FLIGHT_DIVE_PITCH = FLIGHT_MAX_PITCH + 0.08;
+export const FLIGHT_TRAVEL_PITCH = 0.05;
+export const FLIGHT_TRAVEL_BANK = 0.16;
 export const FLIGHT_ATTITUDE_RESPONSE = 7;
 export const FLIGHT_YAW_RESPONSE = 5;
 export const FLIGHT_ANGULAR_DAMPING = 0.35;
@@ -56,31 +59,44 @@ function brakingForce(velocity, acceleration, mass, dt, target) {
   return target.copy(velocity).multiplyScalar(-magnitude / speed);
 }
 
-function attitudeTargets(controls, landingAttitude, velocity, basis) {
+function attitudeTargets(
+  controls, horizontalSpeed, diving, landingAttitude, velocity, basis,
+) {
+  const forwardPressed = Boolean(controls.forward || controls.back);
+  const forwardInput = Number(Boolean(controls.forward)) - Number(Boolean(controls.back));
+  const strafeInput = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
   const yawInput = Number(Boolean(controls.yawLeft)) - Number(Boolean(controls.yawRight));
+  const verticalInput = Number(Boolean(controls.up)) - Number(Boolean(controls.down));
+  const authority = clamp(0.12 + horizontalSpeed / FLIGHT_CRUISE_SPEED, 0.12, 1);
+  const horizontalInput = forwardPressed || strafeInput !== 0;
   let pitch = 0;
   let roll = 0;
 
   if (landingAttitude) {
-    // The support-plane alignment is the explicit landing exception.
     pitch = landingAttitude.pitch;
     roll = landingAttitude.roll;
-  } else if (velocity.lengthSq() > 1e-12) {
-    // Measure velocity in the current heading frame, independently of the
-    // current pitch and roll. Pitch follows the vertical/horizontal direction;
-    // reversing the forward component reverses the tilt so a reverse dive is
-    // tail-first. Roll follows lateral travel. No key or dive flag contributes
-    // directly to either target.
+  } else if (horizontalInput) {
+    // Use horizontal velocity in the current heading frame. This makes a
+    // reverse dive tilt tail-first instead of retaining a forward dive pose.
     const forward = new THREE.Vector3(basis.forward.x, 0, basis.forward.z).normalize();
     const right = new THREE.Vector3(basis.right.x, 0, basis.right.z).normalize();
     const forwardSpeed = velocity.dot(forward);
     const lateralSpeed = velocity.dot(right);
-    const horizontalSpeed = Math.hypot(forwardSpeed, lateralSpeed);
-    const direction = forwardSpeed < -1e-6 ? -1 : 1;
-    const pitchAngle = Math.atan2(velocity.y, Math.max(horizontalSpeed, 1e-6));
-    const rollAngle = Math.atan2(lateralSpeed, Math.max(horizontalSpeed, 1e-6));
-    pitch = clamp(direction * pitchAngle, -FLIGHT_MAX_PITCH, FLIGHT_MAX_PITCH);
-    roll = clamp(rollAngle, -FLIGHT_MAX_BANK, FLIGHT_MAX_BANK);
+    const direction = Math.sign(forwardSpeed) || (forwardPressed ? forwardInput : 0);
+
+    if (forwardPressed && direction !== 0) {
+      const verticalTilt = verticalInput * (diving ? FLIGHT_DIVE_PITCH : FLIGHT_MAX_PITCH);
+      // With no vertical command, a small nose-in-the-travel-direction tilt
+      // is enough. Vertical commands retain their larger climb/dive pose.
+      const travelTilt = verticalInput === 0 ? FLIGHT_TRAVEL_PITCH : 0;
+      pitch = direction * (verticalTilt - travelTilt) * authority;
+    }
+
+    // Strafe and yawing both roll toward the actual lateral travel. The yaw
+    // term supplies immediate bank authority before lateral speed builds.
+    const travelRoll = clamp(lateralSpeed / FLIGHT_CRUISE_SPEED, -1, 1) * FLIGHT_TRAVEL_BANK;
+    const yawRoll = -yawInput * FLIGHT_MAX_BANK * authority;
+    roll = clamp(travelRoll + yawRoll, -FLIGHT_MAX_BANK, FLIGHT_MAX_BANK);
   }
 
   return {
@@ -122,7 +138,9 @@ export function integrateFlightDynamics(state, controls, dt, options = {}) {
   const forwardPressed = Boolean(controls.forward || controls.back);
   const verticalInput = Number(Boolean(controls.up)) - Number(Boolean(controls.down));
   const diving = Boolean(controls.down);
-  const targets = attitudeTargets(controls, landingAttitude, velocity, basis);
+  const targets = attitudeTargets(
+    controls, horizontalSpeed, diving, landingAttitude, velocity, basis,
+  );
 
   const actuatorForce = new THREE.Vector3();
   const dragForce = new THREE.Vector3();
