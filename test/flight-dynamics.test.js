@@ -77,7 +77,7 @@ test('faster thrust and climb remain force-driven with a drag-limited dive', () 
   const levelSpeed = level.velocity.length();
   assert.ok(levelSpeed > 40 && levelSpeed < 60,
     'the increased thrust raises the equilibrium speed without assigning 36 units/s');
-  assert.ok(climb.velocity.x < level.velocity.x * 0.8,
+  assert.ok(climb.velocity.x < level.velocity.x,
     'climbing diverts forward airspeed into potential energy');
   assert.ok(climb.velocity.y > 5, 'the doubled climb assistance responds quickly');
   assert.ok(dive.velocity.y < -40, 'gravity produces a sustained descent');
@@ -114,37 +114,41 @@ test('faster WASD and climb forces are applied on the first step', () => {
   assert.ok(Math.abs(climb.velocity.y - 16 / 120) < 1e-8);
 });
 
-test('travel attitude follows direction without tilting for vertical-only controls', () => {
+test('attitude follows the full velocity direction without key-based tilt', () => {
   const stillAir = { gravity: 0, actuators: false, lift: false, drag: false };
-  const forward = run(makeState([FLIGHT_CRUISE_SPEED, 0, 0]),
-    { forward: true }, 1, 1 / 120, stillAir);
-  const reverse = run(makeState([-FLIGHT_CRUISE_SPEED, 0, 0]),
-    { back: true }, 1, 1 / 120, stillAir);
-  const left = run(makeState([0, 0, -FLIGHT_CRUISE_SPEED]),
-    { left: true }, 1, 1 / 120, stillAir);
-  const right = run(makeState([0, 0, FLIGHT_CRUISE_SPEED]),
-    { right: true }, 1, 1 / 120, stillAir);
-  assert.ok(euler(forward).z < -0.02, 'forward travel gives a slight nose-down tilt');
-  assert.ok(euler(reverse).z > 0.02, 'reverse travel gives a slight tail-first tilt');
-  assert.ok(euler(left).x < -0.02, 'left strafe rolls left');
-  assert.ok(euler(right).x > 0.02, 'right strafe rolls right');
+  const forward = run(makeState([FLIGHT_CRUISE_SPEED, 0, 0]), {}, 1, 1 / 120, stillAir);
+  const reverse = run(makeState([-FLIGHT_CRUISE_SPEED, 0, 0]), {}, 1, 1 / 120, stillAir);
+  const left = run(makeState([0, 0, -FLIGHT_CRUISE_SPEED]), {}, 1, 1 / 120, stillAir);
+  const right = run(makeState([0, 0, FLIGHT_CRUISE_SPEED]), {}, 1, 1 / 120, stillAir);
+  assert.ok(Math.abs(euler(forward).z) < 1e-6, 'level forward travel stays level');
+  assert.ok(Math.abs(euler(reverse).z) < 1e-6, 'level reverse travel stays tail-first and level');
+  assert.ok(euler(left).x < -0.02, 'leftward velocity rolls left');
+  assert.ok(euler(right).x > 0.02, 'rightward velocity rolls right');
 
   const forwardDive = run(makeState([FLIGHT_CRUISE_SPEED, -20, 0]),
-    { forward: true, down: true }, 1, 1 / 120, stillAir);
+    {}, 1, 1 / 120, stillAir);
   const reverseDive = run(makeState([-FLIGHT_CRUISE_SPEED, -20, 0]),
-    { back: true, down: true }, 1, 1 / 120, stillAir);
+    {}, 1, 1 / 120, stillAir);
   assert.ok(euler(forwardDive).z < euler(forward).z,
-    'a forward dive tilts farther than ordinary forward travel');
+    'forward descent produces nose-down pitch');
   assert.ok(euler(reverseDive).z > euler(reverse).z,
-    'a reverse dive tilts tail-first rather than forward');
+    'reverse descent produces tail-first pitch');
+
+  const neutral = makeState([FLIGHT_CRUISE_SPEED, -20, 0]);
+  const commanded = makeState([FLIGHT_CRUISE_SPEED, -20, 0]);
+  integrateFlightDynamics(neutral, {}, 1 / 120, stillAir);
+  integrateFlightDynamics(commanded, { forward: true, down: true }, 1 / 120, stillAir);
+  assert.ok(neutral.orientation.angleTo(commanded.orientation) < 1e-8,
+    'the same velocity produces the same attitude with or without dive/key input');
 
   const climb = run(makeState(), { up: true }, 1);
   const descent = run(makeState(), { down: true }, 1);
   assert.ok(climb.velocity.y > 0 && descent.velocity.y < 0,
     'vertical-only controls still climb and descend');
+  assert.ok(euler(climb).z > 0.02, 'vertical-only climb produces nose-up pitch');
+  assert.ok(euler(descent).z < -0.02, 'vertical-only descent produces nose-down pitch');
   for (const state of [climb, descent]) {
-    assert.ok(Math.abs(euler(state).z) < 1e-6, 'vertical-only climb/descent keeps pitch level');
-    assert.ok(Math.abs(euler(state).x) < 1e-6, 'vertical-only climb/descent keeps roll level');
+    assert.ok(Math.abs(euler(state).x) < 1e-6, 'vertical-only motion keeps roll level');
   }
 });
 

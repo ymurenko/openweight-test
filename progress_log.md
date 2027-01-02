@@ -508,3 +508,11 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - Added regressions for combined forward/strafe thrust, all-mode A/D strafe, Q/E hover yaw, reverse dives, and level vertical-only controls.
 - **[tested]** Full `npm test`: **113 passed, 0 failed**. JavaScript syntax checks and `git diff --check` passed. Real glTF ground-contact and animation-boundary probes passed on this machine.
 - **[not tested]** Browser/WebGL visual, handling, and audio review remains pending because no browser is installed. No dependencies were added.
+
+### Velocity-derived ornithopter attitude — 2027-01-01
+
+- Normal-flight pitch and roll targets now derive from the full 3D velocity in the current heading frame, with no direct W/S/A/D or dive-input tilt terms. Dive mode remains a force/lift modifier rather than a separate attitude command.
+- Forward and vertical motion determine bounded pitch, reverse motion produces tail-first tilt, and lateral motion determines bank. Near-zero velocity targets level attitude; Q/E yaw remains independent. Vertical-only Space/Shift now pitches with the resulting climb or descent.
+- Low-altitude support-plane alignment remains the explicit landing-approach exception. Updated the README, flight physics documentation, and velocity/control-independence regressions.
+- **[tested]** Full `npm test`: **113 passed, 0 failed**. JavaScript syntax checks and `git diff --check` passed. Real glTF ground-contact and animation-boundary probes passed on this machine.
+- **[not tested]** Browser/WebGL visual, handling, and audio review remains pending because no browser is installed. No dependencies were added.
