@@ -584,12 +584,14 @@ test('ornithopter force model trades climb airspeed for a faster nose-down dive'
     const level = settle({ forward: true });
     const climb = settle({ forward: true, up: true });
     const dive = settle({ forward: true, down: true });
+    const reverseDive = settle({ back: true, down: true });
     assert.ok(level.horizontal > 0);
     assert.ok(climb.horizontal < level.horizontal, 'climbing diverts energy from forward airspeed');
     assert.ok(climb.pitch > 0, 'climb attitude is nose-up');
     assert.ok(dive.horizontal > level.horizontal * 1.1, 'the dive gains forward airspeed');
     assert.ok(dive.total > level.total, 'gravity and thrust increase total dive speed');
     assert.ok(dive.pitch < 0, 'descent attitude is nose-down');
+    assert.ok(reverseDive.pitch > 0, 'reverse descent attitude follows the tail-first travel direction');
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
@@ -653,7 +655,7 @@ test('opposing input brakes dive momentum before reverse thrust', () => {
   }
 });
 
-test('ornithopter strafes with A/D while hovering and turns when W or S is held', () => {
+test('ornithopter strafes with A/D in every flight mode and yaws with Q/E', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
   const resetFlight = () => {
@@ -672,23 +674,33 @@ test('ornithopter strafes with A/D while hovering and turns when W or S is held'
   try {
     resetFlight();
     vehicle.updateFlight(1 / 60, { left: true });
-    assert.equal(vehicle.yaw, 0, 'hovering A must not turn the aircraft');
+    assert.equal(vehicle.yaw, 0, 'hovering A must not yaw the aircraft');
     assert.ok(vehicle.position.z < 0, 'hovering A moves left relative to the aircraft');
 
     resetFlight();
     vehicle.updateFlight(1 / 60, { right: true });
-    assert.equal(vehicle.yaw, 0, 'hovering D must not turn the aircraft');
+    assert.equal(vehicle.yaw, 0, 'hovering D must not yaw the aircraft');
     assert.ok(vehicle.position.z > 0, 'hovering D moves right relative to the aircraft');
 
     resetFlight();
     vehicle.updateFlight(1 / 60, { forward: true, left: true });
-    assert.ok(vehicle.yaw > 0, 'A still turns while W is held');
-    assert.ok(vehicle.position.x > 0, 'W still provides forward thrust');
+    assert.ok(Math.abs(vehicle.yaw) < 1e-8, 'A strafes instead of yawing while W is held');
+    assert.ok(vehicle.position.x > 0 && vehicle.position.z < 0,
+      'W and A provide combined forward and left motion');
 
     resetFlight();
     vehicle.updateFlight(1 / 60, { back: true, right: true });
-    assert.ok(vehicle.yaw < 0, 'D still turns while S is held');
-    assert.ok(vehicle.position.x < 0, 'S still provides reverse thrust');
+    assert.ok(Math.abs(vehicle.yaw) < 1e-8, 'D strafes instead of yawing while S is held');
+    assert.ok(vehicle.position.x < 0 && vehicle.position.z > 0,
+      'S and D provide combined reverse and right motion');
+
+    resetFlight();
+    vehicle.updateFlight(1 / 60, { yawLeft: true });
+    assert.ok(vehicle.yaw > 0, 'Q yaws left from a hover');
+
+    resetFlight();
+    vehicle.updateFlight(1 / 60, { yawRight: true });
+    assert.ok(vehicle.yaw < 0, 'E yaws right from a hover');
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
@@ -765,12 +777,14 @@ test('ornithopter rejects high-altitude landing and maps keyboard flight control
     assert.equal(vehicle.requestLanding(), false);
     vehicle.position.y = 2;
     assert.equal(vehicle.requestLanding(), true);
-    const keys = new Set(['KeyW', 'KeyA', 'Space', 'ShiftRight']);
+    const keys = new Set(['KeyW', 'KeyA', 'KeyQ', 'KeyE', 'KeyX', 'Space', 'ShiftRight']);
     assert.deepEqual(flightControlsFromKeys(keys), {
       forward: true,
       back: false,
       left: true,
       right: false,
+      yawLeft: true,
+      yawRight: true,
       up: true,
       down: true,
     });

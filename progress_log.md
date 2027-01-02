@@ -499,3 +499,12 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - Added regressions for faster force response, low-altitude attitude assistance, root-motion removal, grounded bounds, and the real asset's touchdown/power-down contact.
 - **[tested]** Full `npm test`: **112 passed, 0 failed**. Syntax checks for changed JavaScript files and `git diff --check` passed. Real glTF parsing and transition probes passed on this machine.
 - **[not tested]** Browser/WebGL visual, handling, and audio review remains pending because no browser is installed. No dependencies were added.
+
+### Directional handling and landing controls follow-up — 2027-01-01
+
+- Added small velocity-derived pitch/roll targets for horizontal travel, signed reverse-dive attitude, and level vertical-only Space/Shift flight. Low-altitude landing assistance remains unchanged.
+- A/D now strafe left/right throughout dynamic flight, including combined with W/S. Q/E provide dedicated left/right yaw, including from a stationary hover. Automatic animation-stage control locking is unchanged.
+- X now requests landing; E remains enter-on-foot on the ground and yaw-right in flight. Updated the HUD, README, and flight physics documentation.
+- Added regressions for combined forward/strafe thrust, all-mode A/D strafe, Q/E hover yaw, reverse dives, and level vertical-only controls.
+- **[tested]** Full `npm test`: **113 passed, 0 failed**. JavaScript syntax checks and `git diff --check` passed. Real glTF ground-contact and animation-boundary probes passed on this machine.
+- **[not tested]** Browser/WebGL visual, handling, and audio review remains pending because no browser is installed. No dependencies were added.

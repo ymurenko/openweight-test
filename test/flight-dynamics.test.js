@@ -99,6 +99,14 @@ test('faster WASD and climb forces are applied on the first step', () => {
   });
   assert.ok(Math.abs(strafe.velocity.z + 6 / 120) < 1e-8);
 
+  const combined = makeState();
+  integrateFlightDynamics(combined, { forward: true, left: true }, 1 / 120, {
+    gravity: 0, drag: false, attitude: false,
+  });
+  assert.ok(Math.abs(combined.velocity.x - 10 / 120) < 1e-8,
+    'W and A can apply forward and left thrust together');
+  assert.ok(Math.abs(combined.velocity.z + 6 / 120) < 1e-8);
+
   const climb = makeState();
   integrateFlightDynamics(climb, { up: true }, 1 / 120, {
     drag: false, attitude: false,
@@ -106,23 +114,58 @@ test('faster WASD and climb forces are applied on the first step', () => {
   assert.ok(Math.abs(climb.velocity.y - 16 / 120) < 1e-8);
 });
 
-test('turn authority grows with airspeed and bank curves the trajectory', () => {
-  const fromRest = run(makeState(), { forward: true, left: true }, 1);
-  const atCruise = run(makeState([FLIGHT_CRUISE_SPEED, 0, 0]),
-    { forward: true, left: true }, 1);
-  assert.ok(euler(fromRest).y > 0 && euler(fromRest).y < 0.5,
-    'low-speed turning is assisted rather than an instant yaw-rate assignment');
-  assert.ok(euler(atCruise).y > euler(fromRest).y * 2,
-    'aerodynamic turn authority increases with airspeed');
-  assert.ok(atCruise.velocity.z < -1 && atCruise.position.z < 0,
+test('travel attitude follows direction without tilting for vertical-only controls', () => {
+  const stillAir = { gravity: 0, actuators: false, lift: false, drag: false };
+  const forward = run(makeState([FLIGHT_CRUISE_SPEED, 0, 0]),
+    { forward: true }, 1, 1 / 120, stillAir);
+  const reverse = run(makeState([-FLIGHT_CRUISE_SPEED, 0, 0]),
+    { back: true }, 1, 1 / 120, stillAir);
+  const left = run(makeState([0, 0, -FLIGHT_CRUISE_SPEED]),
+    { left: true }, 1, 1 / 120, stillAir);
+  const right = run(makeState([0, 0, FLIGHT_CRUISE_SPEED]),
+    { right: true }, 1, 1 / 120, stillAir);
+  assert.ok(euler(forward).z < -0.02, 'forward travel gives a slight nose-down tilt');
+  assert.ok(euler(reverse).z > 0.02, 'reverse travel gives a slight tail-first tilt');
+  assert.ok(euler(left).x < -0.02, 'left strafe rolls left');
+  assert.ok(euler(right).x > 0.02, 'right strafe rolls right');
+
+  const forwardDive = run(makeState([FLIGHT_CRUISE_SPEED, -20, 0]),
+    { forward: true, down: true }, 1, 1 / 120, stillAir);
+  const reverseDive = run(makeState([-FLIGHT_CRUISE_SPEED, -20, 0]),
+    { back: true, down: true }, 1, 1 / 120, stillAir);
+  assert.ok(euler(forwardDive).z < euler(forward).z,
+    'a forward dive tilts farther than ordinary forward travel');
+  assert.ok(euler(reverseDive).z > euler(reverse).z,
+    'a reverse dive tilts tail-first rather than forward');
+
+  const climb = run(makeState(), { up: true }, 1);
+  const descent = run(makeState(), { down: true }, 1);
+  assert.ok(climb.velocity.y > 0 && descent.velocity.y < 0,
+    'vertical-only controls still climb and descend');
+  for (const state of [climb, descent]) {
+    assert.ok(Math.abs(euler(state).z) < 1e-6, 'vertical-only climb/descent keeps pitch level');
+    assert.ok(Math.abs(euler(state).x) < 1e-6, 'vertical-only climb/descent keeps roll level');
+  }
+});
+
+test('Q/E yaw in a hover and bank coordinated flight', () => {
+  const hoverLeft = run(makeState(), { yawLeft: true }, 1);
+  const hoverRight = run(makeState(), { yawRight: true }, 1);
+  assert.ok(euler(hoverLeft).y > 0, 'Q yaws left even without forward speed');
+  assert.ok(euler(hoverRight).y < 0, 'E yaws right even without forward speed');
+
+  const coordinated = run(makeState([FLIGHT_CRUISE_SPEED, 0, 0]),
+    { forward: true, yawLeft: true }, 1);
+  assert.ok(euler(coordinated).y > 0, 'Q remains a yaw control with W held');
+  assert.ok(coordinated.velocity.z < -1 && coordinated.position.z < 0,
     'banked lift produces lateral acceleration and a curved path');
-  assert.ok(Math.abs(euler(atCruise).x) > 0.1, 'the aircraft banks into the turn');
+  assert.ok(Math.abs(euler(coordinated).x) > 0.1, 'the aircraft banks into the yaw');
 });
 
 test('30, 60, and 144 Hz integration remain close over a maneuver', () => {
   const states = [30, 60, 144].map((hz) => run(
     makeState([FLIGHT_CRUISE_SPEED, 0, 0]),
-    { forward: true, left: true, up: true },
+    { forward: true, yawLeft: true, up: true },
     5,
     1 / hz,
   ));

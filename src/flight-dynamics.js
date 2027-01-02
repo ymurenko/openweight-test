@@ -22,6 +22,9 @@ export const FLIGHT_DIVE_LIFT_FACTOR = 0.25;
 export const FLIGHT_TURN_RATE = 1.25;
 export const FLIGHT_MAX_BANK = 0.38;
 export const FLIGHT_MAX_PITCH = 0.28;
+export const FLIGHT_DIVE_PITCH = FLIGHT_MAX_PITCH + 0.08;
+export const FLIGHT_TRAVEL_PITCH = 0.05;
+export const FLIGHT_TRAVEL_BANK = 0.16;
 export const FLIGHT_ATTITUDE_RESPONSE = 7;
 export const FLIGHT_YAW_RESPONSE = 5;
 export const FLIGHT_ANGULAR_DAMPING = 0.35;
@@ -56,17 +59,51 @@ function brakingForce(velocity, acceleration, mass, dt, target) {
   return target.copy(velocity).multiplyScalar(-magnitude / speed);
 }
 
-function attitudeTargets(controls, horizontalSpeed, diving, landingAttitude = null) {
+function attitudeTargets(
+  controls, horizontalSpeed, diving, landingAttitude, velocity, basis,
+) {
   const forwardPressed = Boolean(controls.forward || controls.back);
-  const turnInput = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
+  const forwardInput = Number(Boolean(controls.forward)) - Number(Boolean(controls.back));
+  const strafeInput = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
+  const yawInput = Number(Boolean(controls.yawLeft)) - Number(Boolean(controls.yawRight));
   const verticalInput = Number(Boolean(controls.up)) - Number(Boolean(controls.down));
   const authority = clamp(0.12 + horizontalSpeed / FLIGHT_CRUISE_SPEED, 0.12, 1);
-  const turn = forwardPressed ? turnInput : 0;
+  const horizontalInput = forwardPressed || strafeInput !== 0;
+  let pitch = 0;
+  let roll = 0;
+
+  if (landingAttitude) {
+    pitch = landingAttitude.pitch;
+    roll = landingAttitude.roll;
+  } else if (horizontalInput) {
+    // Use horizontal velocity in the current heading frame. This makes a
+    // reverse dive tilt tail-first instead of retaining a forward dive pose.
+    const forward = new THREE.Vector3(basis.forward.x, 0, basis.forward.z).normalize();
+    const right = new THREE.Vector3(basis.right.x, 0, basis.right.z).normalize();
+    const forwardSpeed = velocity.dot(forward);
+    const lateralSpeed = velocity.dot(right);
+    const direction = Math.sign(forwardSpeed) || (forwardPressed ? forwardInput : 0);
+
+    if (forwardPressed && direction !== 0) {
+      const verticalTilt = verticalInput * (diving ? FLIGHT_DIVE_PITCH : FLIGHT_MAX_PITCH);
+      // With no vertical command, a small nose-in-the-travel-direction tilt
+      // is enough. Vertical commands retain their larger climb/dive pose.
+      const travelTilt = verticalInput === 0 ? FLIGHT_TRAVEL_PITCH : 0;
+      pitch = direction * (verticalTilt - travelTilt) * authority;
+    }
+
+    // Strafe and yawing both roll toward the actual lateral travel. The yaw
+    // term supplies immediate bank authority before lateral speed builds.
+    const travelRoll = clamp(lateralSpeed / FLIGHT_CRUISE_SPEED, -1, 1) * FLIGHT_TRAVEL_BANK;
+    const yawRoll = -yawInput * FLIGHT_MAX_BANK * authority;
+    roll = clamp(travelRoll + yawRoll, -FLIGHT_MAX_BANK, FLIGHT_MAX_BANK);
+  }
+
   return {
-    pitch: landingAttitude?.pitch ?? clamp(verticalInput * FLIGHT_MAX_PITCH, -FLIGHT_MAX_PITCH, FLIGHT_MAX_PITCH)
-      + (diving && !landingAttitude ? -0.08 : 0),
-    roll: landingAttitude?.roll ?? -turn * FLIGHT_MAX_BANK * authority,
-    yawRate: turn * FLIGHT_TURN_RATE * authority,
+    pitch,
+    roll,
+    // Q/E are dedicated yaw controls and remain available in a hover.
+    yawRate: yawInput * FLIGHT_TURN_RATE,
   };
 }
 
@@ -97,11 +134,13 @@ export function integrateFlightDynamics(state, controls, dt, options = {}) {
   const horizontalSpeed = Math.hypot(velocity.x, velocity.z);
   const speed = velocity.length();
   const forwardInput = Number(Boolean(controls.forward)) - Number(Boolean(controls.back));
-  const turnInput = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
+  const strafeInput = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
   const forwardPressed = Boolean(controls.forward || controls.back);
   const verticalInput = Number(Boolean(controls.up)) - Number(Boolean(controls.down));
   const diving = Boolean(controls.down);
-  const targets = attitudeTargets(controls, horizontalSpeed, diving, landingAttitude);
+  const targets = attitudeTargets(
+    controls, horizontalSpeed, diving, landingAttitude, velocity, basis,
+  );
 
   const actuatorForce = new THREE.Vector3();
   const dragForce = new THREE.Vector3();
@@ -113,10 +152,8 @@ export function integrateFlightDynamics(state, controls, dt, options = {}) {
     const thrustAcceleration = (diving ? FLIGHT_DIVE_THRUST_ACCELERATION : FLIGHT_THRUST_ACCELERATION)
       * forwardInput;
     actuatorForce.addScaledVector(basis.forward, mass * thrustAcceleration);
-    if (!forwardPressed) {
-      // A/D without W/S remains directional thrust, not a lateral velocity target.
-      actuatorForce.addScaledVector(basis.right, -mass * FLIGHT_STRAFE_ACCELERATION * turnInput);
-    }
+    // A/D always provide directional strafe thrust, including with W/S.
+    actuatorForce.addScaledVector(basis.right, -mass * FLIGHT_STRAFE_ACCELERATION * strafeInput);
 
     const opposingForward = forwardInput !== 0
       && velocity.dot(basis.forward) * forwardInput < -1e-6;

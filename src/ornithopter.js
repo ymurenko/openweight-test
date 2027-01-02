@@ -887,6 +887,8 @@ export function flightControlsFromKeys(keys) {
     back: has('KeyS', 'ArrowDown'),
     left: has('KeyA', 'ArrowLeft'),
     right: has('KeyD', 'ArrowRight'),
+    yawLeft: has('KeyQ'),
+    yawRight: has('KeyE'),
     up: has('Space'),
     down: has('ShiftLeft', 'ShiftRight'),
   };
@@ -1622,7 +1624,7 @@ export class OrnithopterVehicle {
     if (!this.canRequestLanding()) return false;
     this.prepareLandingPose();
     // Keep the dynamic velocity at the request. The touchdown flare below
-    // applies a bounded brake instead of erasing momentum on the E keypress.
+    // applies a bounded brake instead of erasing momentum on the X keypress.
     this.diveRecovery = null;
     this.diveInputHeld = false;
     this.mode = 'touchdown';
@@ -1734,15 +1736,15 @@ export class OrnithopterVehicle {
     this.diveInputHeld = Boolean(controls.down);
 
     const forwardInput = Number(Boolean(controls.forward)) - Number(Boolean(controls.back));
-    const turnInput = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
+    const strafeInput = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
     const forwardPressed = Boolean(controls.forward || controls.back);
     const forward = this.forwardVector();
     const right = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const horizontalVelocity = new THREE.Vector3(this.velocity.x, 0, this.velocity.z);
-    const opposing = forwardPressed
-      ? horizontalVelocity.dot(forward) * forwardInput < -1e-6
-      : horizontalVelocity.dot(right) * turnInput > 1e-6;
-    if (opposing) this.diveRecovery = null;
+    const opposingForward = forwardPressed
+      && horizontalVelocity.dot(forward) * forwardInput < -1e-6;
+    const opposingStrafe = horizontalVelocity.dot(right) * strafeInput > 1e-6;
+    if (opposingForward || opposingStrafe) this.diveRecovery = null;
 
     // A descent command close to the ground is a landing approach, not a
     // high-altitude dive. Level to the local support plane and retain vertical

@@ -275,12 +275,12 @@ function updateHud() {
     const landingReason = ornithopter.mode === 'flying'
       ? ornithopter.landingSafetyReason() : 'mode';
     if (landingReason === null) {
-      abilityKey.textContent = 'E';
-      jumpLabel.textContent = 'Press E to land';
+      abilityKey.textContent = 'X';
+      jumpLabel.textContent = 'Press X to land';
       abilityDescription.textContent = 'Touchdown, then power down';
     } else if (ornithopter.mode === 'flying') {
       const low = ornithopter.altitudeAboveGround() <= LANDING_PROMPT_HEIGHT;
-      abilityKey.textContent = low ? 'E' : 'WASD';
+      abilityKey.textContent = low ? 'X' : 'WASD';
       jumpLabel.textContent = low ? 'UNSAFE LANDING' : 'ORNITHOPTER IN FLIGHT';
       abilityDescription.textContent = low
         ? ({
@@ -289,7 +289,7 @@ function updateHud() {
           vertical: 'Level the vertical motion to land',
           attitude: 'Level the aircraft to land',
         }[landingReason] ?? 'Descend closer to land')
-        : 'Space / Shift climb or descend · mouse to look around';
+        : 'WASD move · Q/E yaw · Space/Shift altitude · mouse to look around';
     } else {
       abilityKey.textContent = 'AUTO';
       jumpLabel.textContent = ornithopter.mode === 'starting'
@@ -596,7 +596,7 @@ function updatePlayer(dt) {
     player.moving = false;
     player.position.copy(ornithopter.position);
     if (event === 'liftoff') showMessage('LIFTOFF — LANDING GEAR RETRACTING', 2);
-    if (event === 'took-off') showMessage('AIRBORNE — W/S THRUST · A/D TURN · SPACE/SHIFT ALTITUDE', 3);
+    if (event === 'took-off') showMessage('AIRBORNE — W/S THRUST · A/D STRAFE · Q/E YAW · SPACE/SHIFT ALTITUDE', 3);
     // `landed` marks the start of power-down, not the end of the sequence.
     // Remain in the cockpit until the vehicle emits `ready` after both the
     // power-down animation and landing audio have completed.
@@ -721,24 +721,22 @@ document.addEventListener('keydown', (event) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   keys.add(event.code);
   if (event.code === 'Space' && !event.repeat) tryJump();
-  if (event.code === 'KeyE' && !event.repeat && started && !paused && !debug.freeFlight) {
-    if (inOrnithopter) {
-      if (ornithopter.requestLanding()) showMessage('TOUCHDOWN — CONTROLS RELEASED', 2);
-      else if (ornithopter.mode === 'flying') {
-        showMessage(
-          ({
-            height: 'DESCEND CLOSER TO LAND',
-            position: 'UNSAFE LANDING — FIND GENTLER GROUND',
-            speed: 'UNSAFE LANDING — SLOW DOWN',
-            vertical: 'UNSAFE LANDING — LEVEL THE VERTICAL MOTION',
-            attitude: 'UNSAFE LANDING — LEVEL THE AIRCRAFT',
-          }[ornithopter.landingSafetyReason()] ?? 'UNSAFE LANDING'),
-          1.5,
-        );
-      }
-    } else {
-      enterOrnithopter();
+  if (event.code === 'KeyX' && !event.repeat && started && !paused && !debug.freeFlight && inOrnithopter) {
+    if (ornithopter.requestLanding()) showMessage('TOUCHDOWN — CONTROLS RELEASED', 2);
+    else if (ornithopter.mode === 'flying') {
+      showMessage(
+        ({
+          height: 'DESCEND CLOSER TO LAND',
+          position: 'UNSAFE LANDING — FIND GENTLER GROUND',
+          speed: 'UNSAFE LANDING — SLOW DOWN',
+          vertical: 'UNSAFE LANDING — LEVEL THE VERTICAL MOTION',
+          attitude: 'UNSAFE LANDING — LEVEL THE AIRCRAFT',
+        }[ornithopter.landingSafetyReason()] ?? 'UNSAFE LANDING'),
+        1.5,
+      );
     }
+  } else if (event.code === 'KeyE' && !event.repeat && started && !paused && !debug.freeFlight && !inOrnithopter) {
+    enterOrnithopter();
   }
 });
 document.addEventListener('keyup', (event) => keys.delete(event.code));
