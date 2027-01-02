@@ -205,10 +205,15 @@ The pre-change servo was replaced by `src/flight-dynamics.js`. It integrates tra
 
 `src/ornithopter.js` retains the animation stages, camera, audio, dust, and collision geometry. Flight updates use bounded time/travel substeps. Contacts remove inward normal velocity and apply bounded tangential friction, world bounds remove only outward velocity, and landing requests require a slow, level, clear approach. An accepted landing retains momentum through a bounded flare; liftoff hands off without the former artificial vertical impulse. Shift-release recovery is a timed bounded braking window, and opposing input cancels that recovery before braking through zero.
 
+The handling follow-up doubles forward/reverse thrust (10 units/s²), dive thrust (14 units/s²), strafe thrust (6 units/s²), and climb assistance (16 units/s²). These are force constants, not velocity assignments; the 36-unit/s reference remains in the lift and turn-authority tuning. Within 8 units of the support, holding Shift supplies a landing-attitude target aligned with the local support plane and retains vertical damping. This lets a pilot level a nose-down dive and settle within the existing speed and attitude gates without disabling the normal high-altitude dive.
+
+The real glTF's highest animated skeleton root is now held at its landed position while all articulated tracks and their timing are preserved. The vehicle origin is the single source of takeoff/landing translation, so root motion cannot drift the rendered aircraft away from its collider. Grounded animation states also bypass the ordinary minimum-flight-height clamp: the normalized parking origin can be below that clamp, and touchdown now reaches it continuously instead of snapping during power-down.
+
 Validation on this machine:
 
 - Pure dynamics tests cover ballistic energy conservation, drag dissipation, momentum reversal, climb/dive behavior, airspeed-dependent turning, and 30/60/144 Hz integration.
-- Vehicle regressions cover the orientation convention, substep consistency, landing gates and momentum retention, swept/oblique contacts, boundaries, takeoff handoff, and the existing animation/audio/camera systems.
+- Vehicle regressions cover the orientation convention, substep consistency, landing gates and momentum retention, low-altitude Shift assistance, swept/oblique contacts, boundaries, takeoff handoff, and the existing animation/audio/camera systems.
+- The real glTF regression checks that the skeleton-root track is constant, retains all 59 channels, and keeps the articulated fuselage in contact through the touchdown/power-down boundary. A separate real-asset probe measured the parking origin at approximately **-0.49565** on both sides of that boundary and a visual body minimum of approximately **0.0065 units** above the support **[tested]**.
 - The final full-suite result and syntax/diff checks are recorded in `progress_log.md`.
 
 **[not tested]** Browser/WebGL handling, visual, and audio review remains required when a browser is available. Synthetic probes do not establish real-asset or browser feel.

@@ -134,6 +134,29 @@ function advance(vehicle, seconds, controls = {}) {
   for (let frame = 0; frame < frames; frame += 1) vehicle.update(1 / 60, controls);
 }
 
+function visualBodyMinY(root) {
+  root.updateMatrixWorld(true);
+  root.traverse((object) => {
+    if (object.isSkinnedMesh) object.skeleton.update();
+  });
+  const point = new THREE.Vector3();
+  let minimum = Infinity;
+  root.traverse((object) => {
+    if (!object.isMesh) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    if (materials.some((material) => material?.name === 'BLADES')) return;
+    const positions = object.geometry?.attributes?.position;
+    if (!positions) return;
+    for (let index = 0; index < positions.count; index += 1) {
+      point.fromBufferAttribute(positions, index);
+      if (object.isSkinnedMesh) object.applyBoneTransform(index, point);
+      point.applyMatrix4(object.matrixWorld);
+      minimum = Math.min(minimum, point.y);
+    }
+  });
+  return minimum;
+}
+
 function disposeObject(root) {
   const geometries = new Set();
   const materials = new Set();
@@ -793,6 +816,35 @@ test('landing requires a slow level approach and retains accepted momentum', () 
   }
 });
 
+test('low-altitude Shift provides a level landing approach', () => {
+  const asset = createAsset();
+  const vehicle = createVehicle(asset);
+  try {
+    vehicle.mode = 'flying';
+    vehicle.position.set(0, 1, 0);
+    vehicle.pitch = -0.28;
+    vehicle.roll = 0;
+    vehicle.velocity.set(0, 0, 0);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    assert.equal(vehicle.landingSafetyReason(), 'attitude');
+
+    for (let frame = 0; frame < 180; frame += 1) {
+      vehicle.updateFlight(1 / 60, { down: true });
+    }
+    assert.ok(Math.abs(vehicle.pitch) < MAX_LANDING_TILT,
+      'the approach assist removes the nose-down dive attitude');
+    assert.ok(Math.abs(vehicle.velocity.y) <= 5,
+      'damped descent remains inside the landing gate');
+    assert.equal(vehicle.landingSafetyReason(), null);
+    assert.equal(vehicle.requestLanding(), true,
+      'a pilot can settle with Shift and then request touchdown');
+  } finally {
+    disposeObject(asset.model);
+    disposeObject(vehicle.model);
+  }
+});
+
 test('contact and world bounds preserve tangential motion', () => {
   const asset = createAsset();
   const vehicle = createVehicle(asset);
@@ -810,6 +862,18 @@ test('contact and world bounds preserve tangential motion', () => {
     assert.equal(vehicle.velocity.x, 0, 'outward boundary velocity is cleared');
     assert.equal(vehicle.velocity.y, 2);
     assert.equal(vehicle.velocity.z, 5, 'the boundary does not zero tangential motion');
+
+    vehicle.mode = 'touchdown';
+    vehicle.position.y = -1;
+    vehicle.velocity.y = -2;
+    vehicle.applyFlightBounds();
+    assert.equal(vehicle.position.y, -1,
+      'grounded transitions may reach the normalized parking origin');
+    assert.equal(vehicle.velocity.y, -2, 'ground contact does not inject an impulse');
+    vehicle.mode = 'flying';
+    vehicle.applyFlightBounds();
+    assert.equal(vehicle.position.y, 0.25, 'ordinary flight retains its minimum height');
+    assert.equal(vehicle.velocity.y, 0);
   } finally {
     disposeObject(asset.model);
     disposeObject(vehicle.model);
@@ -1202,7 +1266,30 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
     assert.equal(asset.animations.flying.duration, 6);
     assert.equal(asset.animations.touchdown.duration, 10);
     assert.ok(asset.cameraPivots.flying.x > asset.cameraPivots.landed.x);
-    assert.ok(asset.cameraPivots.flying.y > asset.cameraPivots.landed.y + 3);
+    assert.ok(Math.abs(asset.cameraPivots.flying.y - asset.cameraPivots.landed.y) < 1,
+      'root translation is not counted again as takeoff altitude');
+    const rootTrack = asset.animations.liftoff.tracks.find(
+      (track) => track.name === 'Bone044_01.position',
+    );
+    assert.ok(rootTrack, 'the real skeleton-root track is retained');
+    const landedRoot = Array.from(rootTrack.values.slice(0, 3));
+    for (let offset = 3; offset < rootTrack.values.length; offset += 3) {
+      assert.ok(landedRoot.every((value, axis) => (
+        Math.abs(rootTrack.values[offset + axis] - value) < 1e-6
+      )), 'the vehicle origin, not the skeleton root, owns takeoff translation');
+    }
+    for (const name of ['Bone016_016.position', 'Bone018_024.position']) {
+      const track = asset.animations.liftoff.tracks.find((candidate) => candidate.name === name);
+      assert.ok(track, `${name} remains present`);
+      let articulated = false;
+      for (let offset = 3; offset < track.values.length; offset += 3) {
+        if (Math.abs(track.values[offset + 1] - track.values[offset - 2]) > 1e-6) {
+          articulated = true;
+          break;
+        }
+      }
+      assert.ok(articulated, `${name} retains articulated leg motion`);
+    }
     assert.ok(asset.fuselageHull.triangles.length / 3 < 1000);
     const fullWidth = asset.localBounds.max.z - asset.localBounds.min.z;
     const hullWidth = asset.fuselageHull.bounds.max.z - asset.fuselageHull.bounds.min.z;
@@ -1226,11 +1313,16 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
       'the lowest non-wing vertex rests on the support surface');
     assert.equal(vehicle.enter(), true);
     vehicle.update(START_DURATION, {});
-    vehicle.update(LIFTOFF_DURATION, {});
+    const liftoffStartY = vehicle.position.y;
+    vehicle.update(1 / 60, {});
+    assert.ok(Math.abs(vehicle.position.y - liftoffStartY) < 0.05,
+      'liftoff does not snap away from the parking origin');
+    vehicle.update(LIFTOFF_DURATION - 1 / 60, {});
     assert.equal(vehicle.mode, 'flying');
     assert.ok(vehicle.position.y - vehicle.takeoffGround > 7.9);
     const dustEmissions = [];
     vehicle.dust = { emit: (position) => dustEmissions.push(position.clone()) };
+    const altitudeAboveGround = vehicle.altitudeAboveGround;
     vehicle.altitudeAboveGround = () => 2;
     vehicle.updateDust(1);
     assert.equal(dustEmissions.length, 4, 'the real animated wings provide four dust emitters');
@@ -1241,6 +1333,23 @@ test('optimized ornithopter asset retains skinned stages and a compact real fuse
       assert.ok(Math.abs(local.z) > asset.bodyBounds.max.z,
         'real-aircraft dust remains outboard of the fuselage');
     }
+
+    vehicle.altitudeAboveGround = altitudeAboveGround;
+    vehicle.position.set(0, 1, 0);
+    vehicle.pitch = 0;
+    vehicle.roll = 0;
+    vehicle.velocity.set(0, 0, 0);
+    vehicle.syncTransform();
+    vehicle.updateCollider();
+    assert.equal(vehicle.requestLanding(), true);
+    vehicle.update(9.99, {});
+    const touchdownEndY = vehicle.position.y;
+    vehicle.update(0.01, {});
+    assert.equal(vehicle.mode, 'powerdown');
+    assert.ok(Math.abs(vehicle.position.y - touchdownEndY) < 0.05,
+      'power-down does not snap the origin away from touchdown');
+    assert.ok(Math.abs(visualBodyMinY(vehicle.model)) < 0.05,
+      'the real articulated fuselage remains in contact at power-down');
   } finally {
     if (previousProgressEvent === undefined) delete globalThis.ProgressEvent;
     else globalThis.ProgressEvent = previousProgressEvent;

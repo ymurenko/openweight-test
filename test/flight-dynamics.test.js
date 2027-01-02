@@ -70,18 +70,40 @@ test('opposing thrust brakes through zero before reverse motion', () => {
   assert.ok(state.velocity.x > -5, 'reverse acceleration remains bounded');
 });
 
-test('climb and dive emerge from forces and approach tuning-range speeds', () => {
+test('faster thrust and climb remain force-driven with a drag-limited dive', () => {
   const level = run(makeState(), { forward: true }, 20);
   const climb = run(makeState(), { forward: true, up: true }, 20);
   const dive = run(makeState(), { forward: true, down: true }, 20);
   const levelSpeed = level.velocity.length();
-  assert.ok(levelSpeed > 30 && levelSpeed < 40, 'level cruise is near the 36-unit/s tuning target');
+  assert.ok(levelSpeed > 40 && levelSpeed < 60,
+    'the increased thrust raises the equilibrium speed without assigning 36 units/s');
   assert.ok(climb.velocity.x < level.velocity.x * 0.8,
     'climbing diverts forward airspeed into potential energy');
+  assert.ok(climb.velocity.y > 5, 'the doubled climb assistance responds quickly');
   assert.ok(dive.velocity.y < -40, 'gravity produces a sustained descent');
   assert.ok(dive.velocity.length() > levelSpeed * 1.5,
     'the dive gains speed rather than assigning a fixed magnitude');
   assert.ok(dive.velocity.length() < 100, 'quadratic drag limits the dive speed');
+});
+
+test('faster WASD and climb forces are applied on the first step', () => {
+  const forward = makeState();
+  integrateFlightDynamics(forward, { forward: true }, 1 / 120, {
+    gravity: 0, drag: false, attitude: false,
+  });
+  assert.ok(Math.abs(forward.velocity.x - 10 / 120) < 1e-8);
+
+  const strafe = makeState();
+  integrateFlightDynamics(strafe, { left: true }, 1 / 120, {
+    gravity: 0, drag: false, attitude: false,
+  });
+  assert.ok(Math.abs(strafe.velocity.z + 6 / 120) < 1e-8);
+
+  const climb = makeState();
+  integrateFlightDynamics(climb, { up: true }, 1 / 120, {
+    drag: false, attitude: false,
+  });
+  assert.ok(Math.abs(climb.velocity.y - 16 / 120) < 1e-8);
 });
 
 test('turn authority grows with airspeed and bank curves the trajectory', () => {

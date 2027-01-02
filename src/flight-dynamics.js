@@ -9,12 +9,12 @@ export const FLIGHT_CRUISE_SPEED = 36;
 export const FLIGHT_GRAVITY = 9.81;
 export const FLIGHT_DRAG_COEFFICIENT = 0.0028;
 export const FLIGHT_LINEAR_DRAG = 0.04;
-export const FLIGHT_THRUST_ACCELERATION = 5;
-export const FLIGHT_DIVE_THRUST_ACCELERATION = 7;
-export const FLIGHT_STRAFE_ACCELERATION = 3;
+export const FLIGHT_THRUST_ACCELERATION = 10;
+export const FLIGHT_DIVE_THRUST_ACCELERATION = 14;
+export const FLIGHT_STRAFE_ACCELERATION = 6;
 export const FLIGHT_REVERSAL_BRAKE_ACCELERATION = 12;
 export const FLIGHT_RECOVERY_BRAKE_ACCELERATION = 8;
-export const FLIGHT_CLIMB_ACCELERATION = 8;
+export const FLIGHT_CLIMB_ACCELERATION = 16;
 export const FLIGHT_DESCENT_ACCELERATION = 5;
 export const FLIGHT_VERTICAL_DAMPING = 2.5;
 export const FLIGHT_LIFT_COEFFICIENT = FLIGHT_GRAVITY / (FLIGHT_CRUISE_SPEED * FLIGHT_CRUISE_SPEED);
@@ -56,16 +56,16 @@ function brakingForce(velocity, acceleration, mass, dt, target) {
   return target.copy(velocity).multiplyScalar(-magnitude / speed);
 }
 
-function attitudeTargets(controls, horizontalSpeed, diving) {
+function attitudeTargets(controls, horizontalSpeed, diving, landingAttitude = null) {
   const forwardPressed = Boolean(controls.forward || controls.back);
   const turnInput = Number(Boolean(controls.left)) - Number(Boolean(controls.right));
   const verticalInput = Number(Boolean(controls.up)) - Number(Boolean(controls.down));
   const authority = clamp(0.12 + horizontalSpeed / FLIGHT_CRUISE_SPEED, 0.12, 1);
   const turn = forwardPressed ? turnInput : 0;
   return {
-    pitch: clamp(verticalInput * FLIGHT_MAX_PITCH, -FLIGHT_MAX_PITCH, FLIGHT_MAX_PITCH)
-      + (diving ? -0.08 : 0),
-    roll: -turn * FLIGHT_MAX_BANK * authority,
+    pitch: landingAttitude?.pitch ?? clamp(verticalInput * FLIGHT_MAX_PITCH, -FLIGHT_MAX_PITCH, FLIGHT_MAX_PITCH)
+      + (diving && !landingAttitude ? -0.08 : 0),
+    roll: landingAttitude?.roll ?? -turn * FLIGHT_MAX_BANK * authority,
     yawRate: turn * FLIGHT_TURN_RATE * authority,
   };
 }
@@ -91,6 +91,7 @@ export function integrateFlightDynamics(state, controls, dt, options = {}) {
   const dragEnabled = options.drag !== false;
   const attitudeEnabled = options.attitude !== false;
   const recoveryBrake = options.recoveryBrake ?? 0;
+  const landingAttitude = options.landingAttitude ?? null;
   const { position, velocity, orientation, angularVelocity } = state;
   const basis = flightBasis(orientation);
   const horizontalSpeed = Math.hypot(velocity.x, velocity.z);
@@ -100,7 +101,7 @@ export function integrateFlightDynamics(state, controls, dt, options = {}) {
   const forwardPressed = Boolean(controls.forward || controls.back);
   const verticalInput = Number(Boolean(controls.up)) - Number(Boolean(controls.down));
   const diving = Boolean(controls.down);
-  const targets = attitudeTargets(controls, horizontalSpeed, diving);
+  const targets = attitudeTargets(controls, horizontalSpeed, diving, landingAttitude);
 
   const actuatorForce = new THREE.Vector3();
   const dragForce = new THREE.Vector3();
@@ -141,7 +142,7 @@ export function integrateFlightDynamics(state, controls, dt, options = {}) {
     const dynamicLift = mass * FLIGHT_LIFT_COEFFICIENT * horizontalSpeed * horizontalSpeed;
     const flappingLift = Math.max(0, hoverLift - dynamicLift);
     let liftMagnitude = Math.min(hoverLift, flappingLift + dynamicLift);
-    if (diving) liftMagnitude *= FLIGHT_DIVE_LIFT_FACTOR;
+    if (diving && !landingAttitude) liftMagnitude *= FLIGHT_DIVE_LIFT_FACTOR;
     liftMagnitude = clamp(liftMagnitude, 0, mass * gravity * 4);
     liftForce.copy(basis.up).multiplyScalar(liftMagnitude);
     actuatorForce.add(liftForce);
@@ -151,7 +152,7 @@ export function integrateFlightDynamics(state, controls, dt, options = {}) {
     const verticalControl = verticalInput > 0
       ? FLIGHT_CLIMB_ACCELERATION
       : verticalInput < 0 ? -FLIGHT_DESCENT_ACCELERATION : 0;
-    const verticalDamping = verticalInput < 0 ? 0 : FLIGHT_VERTICAL_DAMPING;
+    const verticalDamping = verticalInput < 0 && !landingAttitude ? 0 : FLIGHT_VERTICAL_DAMPING;
     const verticalAssist = mass * (verticalControl - verticalDamping * velocity.y);
     actuatorForce.y += clamp(verticalAssist, -mass * gravity * 2, mass * gravity * 2);
   }

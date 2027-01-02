@@ -489,3 +489,13 @@ M2 revision is implemented and awaiting browser review. M3 has not been started.
 - Added deterministic tests for energy, drag, reversal, climb/dive, turning authority, orientation consistency, contacts, landing, and 30/60/144 Hz behavior. Updated the README, flight investigation, and HUD landing reasons.
 - **[tested]** Full `npm test`: 110 passed, 0 failed. Syntax checks for the changed JavaScript files and `git diff --check` passed. Synthetic real-vehicle probes remained finite and showed force-based climb, dive, reversal, and boundary behavior.
 - **[not tested]** Browser/WebGL visual, handling, and audio review remains pending because no browser is installed. No dependencies were added.
+
+### Ornithopter handling and ground-contact follow-up — 2027-01-01
+
+- Doubled forward/reverse and strafe thrust, increased dive thrust correspondingly, and doubled climb assistance. The 36/72-unit/s figures remain tuning references rather than assigned velocities; force integration determines the resulting speed.
+- Added low-altitude Shift assistance: within 8 units of the support, descent levels toward the local terrain attitude and retains vertical damping so a controlled landing approach can satisfy the existing gates.
+- Held the real glTF's highest animated skeleton root at its landed position while preserving articulated wing/leg tracks. The vehicle origin now solely owns takeoff/landing translation.
+- Allowed grounded animation states to reach the normalized parking origin instead of applying the flying minimum-height clamp. Real-asset touchdown and power-down now meet at approximately the same origin, with the articulated body about 0.0065 units above the support in the flat-ground probe.
+- Added regressions for faster force response, low-altitude attitude assistance, root-motion removal, grounded bounds, and the real asset's touchdown/power-down contact.
+- **[tested]** Full `npm test`: **112 passed, 0 failed**. Syntax checks for changed JavaScript files and `git diff --check` passed. Real glTF parsing and transition probes passed on this machine.
+- **[not tested]** Browser/WebGL visual, handling, and audio review remains pending because no browser is installed. No dependencies were added.

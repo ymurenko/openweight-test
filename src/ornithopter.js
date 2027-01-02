@@ -51,6 +51,7 @@ const FLIGHT_MAX_TRAVEL = 0.35;
 const LANDING_MAX_HORIZONTAL_SPEED = 6;
 const LANDING_MAX_VERTICAL_SPEED = 5;
 const LANDING_BRAKE_ACCELERATION = 8;
+const LANDING_ASSIST_HEIGHT = 8;
 const MIN_FLIGHT_HEIGHT = 0.25;
 const STAGE_EPSILON = 1e-9;
 const COLLISION_EPSILON = 0.002;
@@ -262,6 +263,72 @@ function repeatAnimationClip(source, repetitions) {
     return segmentTrack;
   });
   return new THREE.AnimationClip(`${source.name}-${repetitions}x`, duration * repetitions, tracks);
+}
+
+// The source clip includes translation of the skeleton root during takeoff and
+// touchdown. The vehicle origin already owns that translation, so keeping both
+// makes the visual model drift relative to its rigid collision hull. Preserve every
+// track (including its timing), but hold skeleton-root positions at their landed
+// values; wing and leg articulation remains animated.
+function withoutRootMotion(animations, source) {
+  const animatedBones = new Set();
+  for (const clip of animations) {
+    for (const track of clip.tracks) {
+      const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+      if (parsed.propertyName === 'position') animatedBones.add(parsed.nodeName);
+    }
+  }
+  const rootBones = [];
+  source.traverse((object) => {
+    if (!object.isBone || !animatedBones.has(object.name)) return;
+    let parent = object.parent;
+    let hasAnimatedBoneAncestor = false;
+    while (parent) {
+      if (parent.isBone && animatedBones.has(parent.name)) {
+        hasAnimatedBoneAncestor = true;
+        break;
+      }
+      parent = parent.parent;
+    }
+    // Some exporters insert an unanimated _rootJoint bone above the actual
+    // vehicle root. Use the highest animated bone, not merely the first bone.
+    if (!hasAnimatedBoneAncestor) rootBones.push(object);
+  });
+  if (!rootBones.length) return animations;
+
+  const rootPositions = new Map();
+  for (const root of rootBones) {
+    let position = root.position.clone();
+    for (const clip of animations) {
+      const track = clip.tracks.find((candidate) => (
+        candidate.name === `${root.name}.position`
+      ));
+      if (track && track.values.length >= 3) {
+        position.fromArray(track.values, 0);
+        break;
+      }
+    }
+    root.position.copy(position);
+    rootPositions.set(root.name, position);
+  }
+
+  return animations.map((clip) => {
+    const tracks = clip.tracks.map((track) => {
+      const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+      const position = rootPositions.get(parsed.nodeName);
+      if (parsed.propertyName !== 'position' || !position) return track;
+      const values = new track.values.constructor(track.values.length);
+      for (let index = 0; index < track.times.length; index += 1) {
+        values[index * 3] = position.x;
+        values[index * 3 + 1] = position.y;
+        values[index * 3 + 2] = position.z;
+      }
+      const constantTrack = track.clone();
+      constantTrack.values = values;
+      return constantTrack;
+    });
+    return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+  });
 }
 
 function animationSegments(animations) {
@@ -755,8 +822,9 @@ export function normalizeOrnithopterModel(source, animations) {
   const model = new THREE.Group();
   model.name = 'ornithopter-gltf';
   model.add(source);
+  const animationClips = withoutRootMotion(animations, source);
   const mixer = new THREE.AnimationMixer(model);
-  const landedAction = mixer.clipAction(animations[0]);
+  const landedAction = mixer.clipAction(animationClips[0]);
   landedAction.play();
   mixer.setTime(0);
   landedAction.paused = true;
@@ -790,7 +858,7 @@ export function normalizeOrnithopterModel(source, animations) {
 
   return {
     model,
-    animations: animationSegments(animations),
+    animations: animationSegments(animationClips),
     localBounds: bounds,
     fuselageHull,
     bodyBounds,
@@ -1586,7 +1654,14 @@ export class OrnithopterVehicle {
       this.position.y = ground + MAX_ALTITUDE;
       this.velocity.y = Math.min(0, this.velocity.y);
     }
-    if (this.position.y < ground + MIN_FLIGHT_HEIGHT) {
+    // The parking origin is below the flying minimum because the normalized
+    // model's lowest body vertex is above its origin. Keep that offset during
+    // grounded animation transitions; otherwise touchdown is clamped 0.25
+    // units high and power-down visibly snaps down to the parking pose.
+    const groundedTransition = this.mode === 'starting'
+      || this.mode === 'liftoff' || this.mode === 'touchdown'
+      || this.mode === 'powerdown';
+    if (!groundedTransition && this.position.y < ground + MIN_FLIGHT_HEIGHT) {
       this.position.y = ground + MIN_FLIGHT_HEIGHT;
       this.velocity.y = Math.max(0, this.velocity.y);
     }
@@ -1669,6 +1744,15 @@ export class OrnithopterVehicle {
       : horizontalVelocity.dot(right) * turnInput > 1e-6;
     if (opposing) this.diveRecovery = null;
 
+    // A descent command close to the ground is a landing approach, not a
+    // high-altitude dive. Level to the local support plane and retain vertical
+    // damping so Shift can be used to settle without making the landing gate
+    // impossible or suddenly dropping the aircraft.
+    const landingAttitude = controls.down
+      && this.altitudeAboveGround() <= LANDING_ASSIST_HEIGHT
+      ? terrainAlignment(this.heightAt, this.position.x, this.position.z, this.yaw)
+      : null;
+
     // Bound both time and travel per step. The existing rollback narrow phase
     // then sees each small movement instead of a full 50 ms frame at dive speed.
     const speed = Math.max(1, this.velocity.length());
@@ -1680,7 +1764,7 @@ export class OrnithopterVehicle {
       const previousPosition = this.position.clone();
       const recoveryBrake = this.diveRecovery
         ? FLIGHT_RECOVERY_BRAKE_ACCELERATION : 0;
-      integrateFlightDynamics(this, controls, stepDt, { recoveryBrake });
+      integrateFlightDynamics(this, controls, stepDt, { recoveryBrake, landingAttitude });
       this.readFlightOrientation();
       if (this.diveRecovery) {
         this.diveRecovery.elapsed += stepDt;
